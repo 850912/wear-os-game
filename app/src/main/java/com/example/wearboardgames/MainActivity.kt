@@ -1160,8 +1160,8 @@ private fun WearGamesApp(
 
                         item(key = "rotary-sens") {
                             TonalActionButton(
-                                title = "表冠灵敏度 · $rotaryLabel",
-                                subtitle = "适配不同手表的物理表冠阻尼手感",
+                                title = "表冠灵敏 · $rotaryLabel",
+                                subtitle = "调整物理表冠旋转步幅",
                                 icon = "◎",
                                 spec = spec,
                                 badgeColors = BadgeColors(
@@ -1180,8 +1180,8 @@ private fun WearGamesApp(
                         }
                         item(key = "ai-diff") {
                             TonalActionButton(
-                                title = "棋类 AI 难度 · $aiLabel",
-                                subtitle = "作用于中国象棋、国际象棋（大师启用多层搜索）",
+                                title = "AI 难度 · $aiLabel",
+                                subtitle = "象棋 / 国象 · 点击切换",
                                 icon = "♟",
                                 spec = spec,
                                 badgeColors = BadgeColors(
@@ -1224,8 +1224,8 @@ private fun WearGamesApp(
                         }
                         item(key = "perf") {
                             TonalActionButton(
-                                title = "性能模式 · $perfLabel",
-                                subtitle = "流畅跟随刷新 · 平衡 40fps 降负载 · 省电 25fps",
+                                title = "性能 · $perfLabel",
+                                subtitle = "流畅高刷 / 平衡 40fps / 省电 25fps",
                                 icon = "⚡",
                                 spec = spec,
                                 badgeColors = BadgeColors(
@@ -1249,8 +1249,8 @@ private fun WearGamesApp(
                         item(key = "clear-saves") {
                             val armed = SystemClock.elapsedRealtime() <= confirmClearSavesUntil
                             TonalActionButton(
-                                title = if (armed) "再次点击确认清空存档" else "清空全部游戏存档",
-                                subtitle = "仅清除所有自动与手动存档槽，不影响战绩",
+                                title = if (armed) "确认清空存档？" else "清空全部存档",
+                                subtitle = "仅清存档槽，保留战绩",
                                 icon = "⌫",
                                 spec = spec,
                                 badgeColors = BadgeColors(
@@ -1273,8 +1273,8 @@ private fun WearGamesApp(
                         item(key = "reset-stats") {
                             val armed = SystemClock.elapsedRealtime() <= confirmResetStatsUntil
                             TonalActionButton(
-                                title = if (armed) "再次点击确认重置战绩" else "重置战绩与每日进度",
-                                subtitle = "清除胜负记录、每日连签与残局通关标记",
+                                title = if (armed) "确认重置战绩？" else "重置战绩进度",
+                                subtitle = "清除战绩、连签与残局标记",
                                 icon = "↺",
                                 spec = spec,
                                 badgeColors = BadgeColors(
