@@ -576,6 +576,9 @@ public abstract class BaseGameView extends View {
         if (!roundRecorded) {
             roundRecorded = true;
             GameStats.recordResult(prefs, gameMode(), kind, metric, lowerMetricIsBetter());
+            if (kind > 0 && DailyChallenge.recordWinIfApplicable(prefs, gameMode())) {
+                showScorePopup("每日一题已打卡 ✓");
+            }
         }
         if (kind != 0) haptic(kind > 0 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.REJECT);
         sound(kind > 0 ? SoundManager.CLEAR : SoundManager.GAME_OVER);
@@ -1226,7 +1229,8 @@ public abstract class BaseGameView extends View {
     }
 
     private void drawFocusPauseOverlay(Canvas c) {
-        if (!focusPaused || resultVisible || menuOverlayVisible || saveSlotOverlayVisible) return;
+        if (!focusPaused || resultVisible || menuOverlayVisible || moreOverlayVisible
+                || saveSlotOverlayVisible || historyOverlayVisible || guideOverlayVisible) return;
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.argb(175, 0, 0, 0));
         c.drawRect(0, gameTop(), getWidth(), gameBottom(), p);
@@ -1618,8 +1622,25 @@ public abstract class BaseGameView extends View {
     @Override public boolean onGenericMotionEvent(MotionEvent event) {
         if (event.getAction() == MotionEvent.ACTION_SCROLL
                 && event.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)) {
-            if (resultVisible || focusPaused || menuOverlayVisible || saveSlotOverlayVisible || startCountdownActive()) return true;
-            float delta = -event.getAxisValue(MotionEvent.AXIS_SCROLL);
+            float rawDelta = -event.getAxisValue(MotionEvent.AXIS_SCROLL);
+            if (guideOverlayVisible || historyOverlayVisible) {
+                if (Math.abs(rawDelta) >= 0.15f) {
+                    java.util.List<String> entries = guideOverlayVisible ? modeGuideLines() : eventHistoryEntries();
+                    int total = entries == null ? 0 : entries.size();
+                    int totalPages = Math.max(1, (total + 2) / 3);
+                    if (rawDelta > 0f) {
+                        if (guideOverlayVisible && guidePage + 1 < totalPages) { guidePage++; HapticsManager.rotaryTick(this, prefs); invalidate(); }
+                        else if (historyOverlayVisible && historyPage + 1 < totalPages) { historyPage++; HapticsManager.rotaryTick(this, prefs); invalidate(); }
+                    } else {
+                        if (guideOverlayVisible && guidePage > 0) { guidePage--; HapticsManager.rotaryTick(this, prefs); invalidate(); }
+                        else if (historyOverlayVisible && historyPage > 0) { historyPage--; HapticsManager.rotaryTick(this, prefs); invalidate(); }
+                    }
+                }
+                return true;
+            }
+            if (resultVisible || focusPaused || menuOverlayVisible || moreOverlayVisible
+                    || saveSlotOverlayVisible || startCountdownActive()) return true;
+            float delta = rawDelta * AppSettings.rotaryScale(prefs);
             if (delta != 0f && onGameRotary(delta)) {
                 HapticsManager.rotaryTick(this, prefs);
                 invalidate();

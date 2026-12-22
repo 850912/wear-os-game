@@ -4,28 +4,32 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.view.HapticFeedbackConstants;
+
 import java.util.Random;
 
 /**
- * 6x6 Jewel Match-3 puzzle ("宝石三消").
- * Tap a gem and swipe in any of 4 directions (or tap an adjacent gem) to swap.
- * Matching 3+ gems triggers cascading gravity refills and combo score multipliers.
+ * 6x6 Faceted Jewel Match-3 puzzle ("宝石三消").
+ * Each jewel has a distinct cut-gem silhouette (diamond, emerald square, hexagon, ruby pentagon,
+ * amethyst crystal) with specular facets, match particle bursts, and multi-slot save support.
  */
 public final class Match3View extends BaseGameView {
     private static final int MODE = GameModes.MATCH_3;
     private static final int N = 6;
     private static final int[] GEM_COLORS = {
             Color.TRANSPARENT,
-            0xFF5EC2FF, // Sapphire
-            0xFF68DB9F, // Emerald
-            0xFFFFD54F, // Topaz
-            0xFFFF7A8A, // Ruby
-            0xFFC9A6FF, // Amethyst
+            0xFF4FC3FF, // 1: Sapphire Diamond
+            0xFF56DC94, // 2: Emerald Bevel Square
+            0xFFFFCE45, // 3: Topaz Hexagon
+            0xFFFF647C, // 4: Ruby Pentagon
+            0xFFC49AFF, // 5: Amethyst Crystal
     };
 
     private final Random rng = new Random();
+    private final GameVfx vfx = new GameVfx();
+    private final Path gemPath = new Path();
     private final int[][] grid = new int[N][N];
     private final boolean[][] matched = new boolean[N][N];
     private final RectF boardRect = new RectF();
@@ -36,6 +40,7 @@ public final class Match3View extends BaseGameView {
     private int score;
     private int movesLeft;
     private boolean over;
+    private long lastTick;
 
     public Match3View(Context context) {
         super(context);
@@ -57,6 +62,8 @@ public final class Match3View extends BaseGameView {
         selX = selY = -1;
         dragStartX = dragStartY = -1;
         over = false;
+        vfx.clear();
+        lastTick = now();
         fillInitialBoard();
     }
 
@@ -74,7 +81,7 @@ public final class Match3View extends BaseGameView {
     }
 
     private RectF boardBounds() {
-        RectF area = gamePanel(roundScreen ? 0.15f : 0.09f);
+        RectF area = gamePanel(roundScreen ? 0.14f : 0.09f);
         float side = Math.min(area.width(), area.height());
         boardRect.set(area.centerX() - side / 2f, area.centerY() - side / 2f,
                 area.centerX() + side / 2f, area.centerY() + side / 2f);
@@ -85,7 +92,6 @@ public final class Match3View extends BaseGameView {
         for (int y = 0; y < N; y++) {
             for (int x = 0; x < N; x++) matched[y][x] = false;
         }
-        // Horizontal runs
         for (int y = 0; y < N; y++) {
             int run = 1;
             for (int x = 1; x <= N; x++) {
@@ -99,7 +105,6 @@ public final class Match3View extends BaseGameView {
                 }
             }
         }
-        // Vertical runs
         for (int x = 0; x < N; x++) {
             int run = 1;
             for (int y = 1; y <= N; y++) {
@@ -123,9 +128,19 @@ public final class Match3View extends BaseGameView {
     }
 
     private void clearAndRefill() {
+        RectF b = boardBounds();
+        float pad = dp(4f);
+        float cell = (b.width() - pad * 2f) / N;
         for (int y = 0; y < N; y++) {
             for (int x = 0; x < N; x++) {
-                if (matched[y][x]) grid[y][x] = 0;
+                if (matched[y][x]) {
+                    if (richEffectsEnabled() && grid[y][x] > 0) {
+                        float cx = b.left + pad + (x + 0.5f) * cell;
+                        float cy = b.top + pad + (y + 0.5f) * cell;
+                        vfx.burst(cx, cy, GEM_COLORS[grid[y][x]], 5, dp(18f), dp(68f), dp(1.5f), dp(3.0f), dp(80f), 0.34f);
+                    }
+                    grid[y][x] = 0;
+                }
             }
         }
         for (int x = 0; x < N; x++) {
@@ -151,7 +166,6 @@ public final class Match3View extends BaseGameView {
         int combo = 0;
         int m = findMatches();
         if (m == 0) {
-            // Revert swap
             grid[y2][x2] = grid[y1][x1];
             grid[y1][x1] = tmp;
             haptic(HapticFeedbackConstants.REJECT);
@@ -160,6 +174,7 @@ public final class Match3View extends BaseGameView {
             return;
         }
 
+        lastTick = now();
         while (m > 0) {
             combo++;
             totalCleared += m;
@@ -185,9 +200,10 @@ public final class Match3View extends BaseGameView {
         if (over) return;
         RectF b = boardBounds();
         if (!b.contains(x, y)) { dragStartX = dragStartY = -1; return; }
-        float cell = b.width() / N;
-        dragStartX = clampIdx((int) ((x - b.left) / cell));
-        dragStartY = clampIdx((int) ((y - b.top) / cell));
+        float pad = dp(4f);
+        float cell = (b.width() - pad * 2f) / N;
+        dragStartX = clampIdx((int) ((x - (b.left + pad)) / cell));
+        dragStartY = clampIdx((int) ((y - (b.top + pad)) / cell));
     }
 
     @Override
@@ -207,9 +223,10 @@ public final class Match3View extends BaseGameView {
         if (over) return;
         RectF b = boardBounds();
         if (!b.contains(x, y)) return;
-        float cell = b.width() / N;
-        int gx = clampIdx((int) ((x - b.left) / cell));
-        int gy = clampIdx((int) ((y - b.top) / cell));
+        float pad = dp(4f);
+        float cell = (b.width() - pad * 2f) / N;
+        int gx = clampIdx((int) ((x - (b.left + pad)) / cell));
+        int gy = clampIdx((int) ((y - (b.top + pad)) / cell));
         if (selX < 0) {
             selX = gx;
             selY = gy;
@@ -232,36 +249,153 @@ public final class Match3View extends BaseGameView {
 
     @Override
     protected void drawGame(Canvas c) {
+        long t = now();
+        float dt = Math.min(0.035f, Math.max(0f, (t - lastTick) / 1000f));
+        lastTick = t;
+        vfx.update(dt);
+
         drawHeader(c, "宝石三消", over ? "最终得分 " + score : "得分 " + score + " · 剩余 " + movesLeft + " 步");
         RectF b = boardBounds();
         panel(c, b);
 
         float pad = dp(4f);
         float cell = (b.width() - pad * 2f) / N;
-        float gap = Math.max(dp(2f), cell * 0.12f);
+        float gap = Math.max(dp(1.8f), cell * 0.08f);
 
         for (int y = 0; y < N; y++) {
             for (int x = 0; x < N; x++) {
                 float l = b.left + pad + x * cell + gap * 0.5f;
-                float t = b.top + pad + y * cell + gap * 0.5f;
+                float top = b.top + pad + y * cell + gap * 0.5f;
                 float s = cell - gap;
-                cellRect.set(l, t, l + s, t + s);
+                cellRect.set(l, top, l + s, top + s);
+
+                // Subtle recessed checkerboard slot
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(((x + y) & 1) == 0 ? Color.argb(38, 255, 255, 255) : Color.argb(18, 255, 255, 255));
+                c.drawRoundRect(cellRect, dp(4f), dp(4f), p);
 
                 if (x == selX && y == selY) {
                     p.setStyle(Paint.Style.STROKE);
-                    p.setStrokeWidth(dp(2f));
-                    p.setColor(Color.WHITE);
-                    c.drawRoundRect(cellRect, dp(6f), dp(6f), p);
+                    p.setStrokeWidth(dp(1.8f));
+                    p.setColor(0xFFFFE066);
+                    c.drawRoundRect(cellRect, dp(5f), dp(5f), p);
                 }
 
                 int v = grid[y][x];
                 if (v == 0) continue;
-                p.setStyle(Paint.Style.FILL);
-                p.setColor(GEM_COLORS[v]);
-                c.drawCircle(cellRect.centerX(), cellRect.centerY(), s * 0.41f, p);
-                p.setColor(Color.argb(95, 255, 255, 255));
-                c.drawCircle(cellRect.centerX() - s * 0.12f, cellRect.centerY() - s * 0.12f, s * 0.13f, p);
+                drawJewel(c, cellRect.centerX(), cellRect.centerY(), s * 0.42f, v);
             }
+        }
+
+        vfx.draw(c, p, dp(1.8f));
+        if (vfx.isActive()) animateNext();
+    }
+
+    private void drawJewel(Canvas c, float cx, float cy, float r, int kind) {
+        int base = GEM_COLORS[kind];
+        int dark = GameVfx.shade(base, 0.62f);
+        int light = Color.argb(145, 255, 255, 255);
+
+        p.setStyle(Paint.Style.FILL);
+        switch (kind) {
+            case 1: { // Sapphire Diamond
+                GameVfx.fillPolygon(gemPath, cx, cy, r * 1.04f, 4, 0f);
+                p.setColor(dark);
+                c.drawPath(gemPath, p);
+                GameVfx.fillPolygon(gemPath, cx, cy - r * 0.06f, r * 0.88f, 4, 0f);
+                p.setColor(base);
+                c.drawPath(gemPath, p);
+                GameVfx.fillPolygon(gemPath, cx - r * 0.06f, cy - r * 0.14f, r * 0.44f, 4, 0f);
+                p.setColor(light);
+                c.drawPath(gemPath, p);
+                break;
+            }
+            case 2: { // Emerald Beveled Octagon
+                GameVfx.fillPolygon(gemPath, cx, cy, r * 0.98f, 8, (float) (Math.PI / 8.0));
+                p.setColor(dark);
+                c.drawPath(gemPath, p);
+                GameVfx.fillPolygon(gemPath, cx, cy - r * 0.04f, r * 0.82f, 8, (float) (Math.PI / 8.0));
+                p.setColor(base);
+                c.drawPath(gemPath, p);
+                GameVfx.fillPolygon(gemPath, cx - r * 0.08f, cy - r * 0.12f, r * 0.44f, 4, (float) (Math.PI / 4.0));
+                p.setColor(light);
+                c.drawPath(gemPath, p);
+                break;
+            }
+            case 3: { // Topaz Hexagon
+                GameVfx.fillPolygon(gemPath, cx, cy, r * 1.0f, 6, 0f);
+                p.setColor(dark);
+                c.drawPath(gemPath, p);
+                GameVfx.fillPolygon(gemPath, cx, cy - r * 0.04f, r * 0.84f, 6, 0f);
+                p.setColor(base);
+                c.drawPath(gemPath, p);
+                GameVfx.fillPolygon(gemPath, cx - r * 0.06f, cy - r * 0.14f, r * 0.44f, 6, 0f);
+                p.setColor(light);
+                c.drawPath(gemPath, p);
+                break;
+            }
+            case 4: { // Ruby Cut Gem
+                GameVfx.fillCutGem(gemPath, cx, cy, r * 0.98f, r * 0.95f);
+                p.setColor(dark);
+                c.drawPath(gemPath, p);
+                GameVfx.fillCutGem(gemPath, cx, cy - r * 0.04f, r * 0.82f, r * 0.80f);
+                p.setColor(base);
+                c.drawPath(gemPath, p);
+                GameVfx.fillCutGem(gemPath, cx - r * 0.06f, cy - r * 0.16f, r * 0.42f, r * 0.40f);
+                p.setColor(light);
+                c.drawPath(gemPath, p);
+                break;
+            }
+            default: { // Amethyst Crystal Pentagon
+                GameVfx.fillPolygon(gemPath, cx, cy, r * 1.0f, 5, 0f);
+                p.setColor(dark);
+                c.drawPath(gemPath, p);
+                GameVfx.fillPolygon(gemPath, cx, cy - r * 0.04f, r * 0.83f, 5, 0f);
+                p.setColor(base);
+                c.drawPath(gemPath, p);
+                GameVfx.fillPolygon(gemPath, cx - r * 0.06f, cy - r * 0.14f, r * 0.42f, 5, 0f);
+                p.setColor(light);
+                c.drawPath(gemPath, p);
+                break;
+            }
+        }
+    }
+
+    @Override
+    protected void saveGame() {
+        if (over) { clearSavedGameIfMine(); return; }
+        StringBuilder sb = new StringBuilder(64);
+        sb.append(score).append('|').append(movesLeft).append('|');
+        for (int y = 0; y < N; y++) {
+            for (int x = 0; x < N; x++) sb.append((char) ('0' + grid[y][x]));
+        }
+        GameSaveManager.save(prefs, MODE, 1, false, sb.toString());
+    }
+
+    @Override
+    protected boolean restoreGame() {
+        GameSaveManager.SaveRecord rec = GameSaveManager.load(prefs, MODE);
+        if (rec == null || rec.payload == null) return false;
+        try {
+            String[] parts = rec.payload.split("\\|", -1);
+            if (parts.length != 3 || parts[2].length() != N * N) return false;
+            int sVal = Integer.parseInt(parts[0]);
+            int mVal = Integer.parseInt(parts[1]);
+            if (mVal <= 0) return false;
+            for (int i = 0; i < N * N; i++) {
+                int v = parts[2].charAt(i) - '0';
+                if (v < 1 || v > 5) return false;
+                grid[i / N][i % N] = v;
+            }
+            score = sVal;
+            movesLeft = mVal;
+            selX = selY = -1;
+            over = false;
+            vfx.clear();
+            lastTick = now();
+            return true;
+        } catch (RuntimeException ignored) {
+            return false;
         }
     }
 }

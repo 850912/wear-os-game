@@ -75,8 +75,10 @@ public final class ColorCodeView extends BaseGameView {
 
     @Override
     protected void resetGame() {
+        int dailySeed = DailyChallenge.consumePendingSeed(prefs, MODE);
+        Random r = dailySeed >= 0 ? new Random(dailySeed * 1315423911L + 7919L) : rng;
         for (int i = 0; i < CODE_LEN; i++) {
-            secret[i] = rng.nextInt(PALETTE.length);
+            secret[i] = r.nextInt(PALETTE.length);
             current[i] = i % PALETTE.length;
         }
         tryCount = 0;
@@ -243,8 +245,76 @@ public final class ColorCodeView extends BaseGameView {
                 c.drawCircle(cx, cy, activeR + dp(3.2f), p);
             }
             p.setStyle(Paint.Style.FILL);
-            p.setColor(PALETTE[displayColors[i]]);
-            c.drawCircle(cx, cy, activeR, p);
+            drawGlossyPeg(c, cx, cy, activeR, PALETTE[displayColors[i]]);
+        }
+    }
+
+    private void drawGlossyPeg(Canvas c, float cx, float cy, float r, int color) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(GameVfx.shade(color, 0.68f));
+        c.drawCircle(cx, cy, r, p);
+        p.setColor(color);
+        c.drawCircle(cx - r * 0.06f, cy - r * 0.06f, r * 0.86f, p);
+        if (richEffectsEnabled()) {
+            p.setColor(Color.argb(120, 255, 255, 255));
+            c.drawCircle(cx - r * 0.28f, cy - r * 0.28f, r * 0.24f, p);
+        }
+    }
+
+    @Override
+    protected void saveGame() {
+        if (over) { clearSavedGameIfMine(); return; }
+        StringBuilder sb = new StringBuilder(96);
+        for (int i = 0; i < CODE_LEN; i++) sb.append(secret[i]);
+        sb.append('|');
+        for (int i = 0; i < CODE_LEN; i++) sb.append(current[i]);
+        sb.append('|').append(tryCount).append('|');
+        for (int r = 0; r < tryCount; r++) {
+            if (r > 0) sb.append(';');
+            for (int i = 0; i < CODE_LEN; i++) sb.append(guesses[r][i]);
+            sb.append(',').append(exactCounts[r]).append(',').append(colorCounts[r]);
+        }
+        GameSaveManager.save(prefs, MODE, 1, false, sb.toString());
+    }
+
+    @Override
+    protected boolean restoreGame() {
+        GameSaveManager.SaveRecord rec = GameSaveManager.load(prefs, MODE);
+        if (rec == null || rec.payload == null) return false;
+        try {
+            String[] parts = rec.payload.split("\\|", -1);
+            if (parts.length != 4 || parts[0].length() != CODE_LEN || parts[1].length() != CODE_LEN) return false;
+            int tc = Integer.parseInt(parts[2]);
+            if (tc < 0 || tc > MAX_TRIES) return false;
+            for (int i = 0; i < CODE_LEN; i++) {
+                int sv = parts[0].charAt(i) - '0';
+                int cv = parts[1].charAt(i) - '0';
+                if (sv < 0 || sv >= PALETTE.length || cv < 0 || cv >= PALETTE.length) return false;
+                secret[i] = sv;
+                current[i] = cv;
+            }
+            if (tc > 0) {
+                String[] rows = parts[3].split(";");
+                if (rows.length != tc) return false;
+                for (int r = 0; r < tc; r++) {
+                    String[] f = rows[r].split(",");
+                    if (f.length != 3 || f[0].length() != CODE_LEN) return false;
+                    for (int i = 0; i < CODE_LEN; i++) {
+                        int gv = f[0].charAt(i) - '0';
+                        if (gv < 0 || gv >= PALETTE.length) return false;
+                        guesses[r][i] = gv;
+                    }
+                    exactCounts[r] = Integer.parseInt(f[1]);
+                    colorCounts[r] = Integer.parseInt(f[2]);
+                }
+            }
+            tryCount = tc;
+            selectedSlot = 0;
+            over = false;
+            won = false;
+            return true;
+        } catch (RuntimeException ignored) {
+            return false;
         }
     }
 }

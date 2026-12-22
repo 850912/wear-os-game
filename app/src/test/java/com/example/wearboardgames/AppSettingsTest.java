@@ -13,11 +13,26 @@ import static org.junit.Assert.*;
 public class AppSettingsTest {
     @Test public void performanceModesHaveDistinctFrameBudgets() {
         FakePrefs p = new FakePrefs();
-        assertEquals(16L, AppSettings.frameDelayMs(p));
+        assertEquals(24L, AppSettings.frameDelayMs(p));
         p.edit().putString(AppSettings.KEY_PERFORMANCE, "smooth").apply();
         assertEquals(0L, AppSettings.frameDelayMs(p));
         p.edit().putString(AppSettings.KEY_PERFORMANCE, "saver").apply();
         assertEquals(40L, AppSettings.frameDelayMs(p));
+    }
+
+    @Test public void rotarySensitivityAndAiDifficultyDefaultAndSwitchCleanly() {
+        FakePrefs p = new FakePrefs();
+        assertEquals(1.0f, AppSettings.rotaryScale(p), 0.001f);
+        p.edit().putString(AppSettings.KEY_ROTARY_SENSITIVITY, "low").apply();
+        assertEquals(0.65f, AppSettings.rotaryScale(p), 0.001f);
+        p.edit().putString(AppSettings.KEY_ROTARY_SENSITIVITY, "high").apply();
+        assertEquals(1.45f, AppSettings.rotaryScale(p), 0.001f);
+
+        assertEquals(AppSettings.AI_NORMAL, AppSettings.aiDifficulty(p));
+        p.edit().putString(AppSettings.KEY_AI_DIFFICULTY, "easy").apply();
+        assertEquals(AppSettings.AI_EASY, AppSettings.aiDifficulty(p));
+        p.edit().putString(AppSettings.KEY_AI_DIFFICULTY, "master").apply();
+        assertEquals(AppSettings.AI_MASTER, AppSettings.aiDifficulty(p));
     }
 
     @Test public void moveConfirmationDefaultsOnAndCanBeDisabled() {

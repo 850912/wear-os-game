@@ -117,7 +117,8 @@ public final class ChessView extends ZoomBoardView {
     private void startAi() {
         if(over||!isSinglePlayer()||engine.whiteTurn()||aiThinking)return;
         String snapshot=engine.serialize();
-        requestAi(()->{ChessEngine copy=new ChessEngine();if(!copy.restore(snapshot))throw new IllegalStateException("Invalid chess snapshot");return copy.chooseAiMove();},move->{
+        int diff=AppSettings.aiDifficulty(prefs);
+        requestAi(()->{ChessEngine copy=new ChessEngine();if(!copy.restore(snapshot))throw new IllegalStateException("Invalid chess snapshot");return copy.chooseAiMove(diff);},move->{
             if(move!=null)engine.move(move);checkResult();
         });
     }

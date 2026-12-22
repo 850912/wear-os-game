@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,10 +45,18 @@ import androidx.wear.compose.material3.TimeText
 import java.util.concurrent.atomic.AtomicReference
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_TILE_ACTION = "tile_action"
+        const val TILE_ACTION_RESUME = "resume"
+        const val TILE_ACTION_DAILY = "daily"
+        const val TILE_ACTION_SHUFFLE = "shuffle"
+    }
+
     private var activeGameView: View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val initialTileAction = intent?.getStringExtra(EXTRA_TILE_ACTION)
         val versionName = runCatching {
             val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
@@ -56,8 +65,8 @@ class MainActivity : ComponentActivity() {
                 packageManager.getPackageInfo(packageName, 0)
             }
             info.versionName
-        }.getOrNull().orEmpty().ifBlank { "8.1.1" }
-        AppLog.i("MainActivity onCreate; version=$versionName")
+        }.getOrNull().orEmpty().ifBlank { "9.0.0" }
+        AppLog.i("MainActivity onCreate; version=$versionName action=$initialTileAction")
 
         @Suppress("DEPRECATION")
         window.navigationBarColor = Color.BLACK
@@ -77,6 +86,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 WearGamesApp(
                     versionName = versionName,
+                    initialTileAction = initialTileAction,
                     onGameViewChanged = { activeGameView = it },
                     onPersistActiveGame = { (activeGameView as? BaseGameView)?.persistCurrentState() },
                     onThemeSettingChanged = { themeRevision++ },
@@ -121,7 +131,8 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class HubPage {
-    HOME, CATEGORY, MODE, GAME, SAVES, TOOLS, RECORDS, FAVORITES, RECENT, INDEX, SETTINGS, SUPPORT, ABOUT, LICENSES
+    HOME, CATEGORY, MODE, GAME, SAVES, DAILY, ACHIEVEMENTS, XIANGQI_ENDGAMES,
+    TOOLS, RECORDS, FAVORITES, RECENT, INDEX, SETTINGS, SUPPORT, ABOUT, LICENSES
 }
 
 private fun decodeNavStack(serialized: String): List<HubPage> {
@@ -134,6 +145,7 @@ private fun decodeNavStack(serialized: String): List<HubPage> {
 @Composable
 private fun WearGamesApp(
     versionName: String,
+    initialTileAction: String?,
     onGameViewChanged: (View?) -> Unit,
     onPersistActiveGame: () -> Unit,
     onThemeSettingChanged: () -> Unit,
@@ -154,6 +166,7 @@ private fun WearGamesApp(
 
     var prefsRevision by remember { mutableIntStateOf(0) }
     var gameBackConfirmUntil by remember { mutableLongStateOf(0L) }
+    var tileActionConsumed by rememberSaveable { mutableStateOf(false) }
 
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changed ->
@@ -164,7 +177,9 @@ private fun WearGamesApp(
                 changed == "has_save" ||
                 changed == "last_mode" ||
                 changed.startsWith("save_") ||
-                changed.startsWith("stat_")
+                changed.startsWith("stat_") ||
+                changed.startsWith("daily_") ||
+                changed.startsWith("xq_endgame_")
             ) {
                 prefsRevision++
             }
@@ -181,6 +196,7 @@ private fun WearGamesApp(
         GameSaveManager.savedGameIds(prefs).mapNotNull { id -> games.firstOrNull { it.mode == id } }
     }
     val savedModeSet = remember(savedGames) { savedGames.map { it.mode }.toSet() }
+    val dailySummary = remember(prefsRevision) { DailyChallenge.buildSummary(prefs) }
     val motionEnabled = remember(prefsRevision) {
         AppSettings.animations(prefs) && !AppSettings.saver(prefs)
     }
@@ -220,6 +236,19 @@ private fun WearGamesApp(
         } else {
             val hasSlot = game.persistable && game.mode in savedModeSet
             enterGame(game, asResume = hasSlot, forceSingle = if (hasSlot) null else true)
+        }
+    }
+
+    LaunchedEffect(initialTileAction) {
+        if (!tileActionConsumed && initialTileAction != null) {
+            tileActionConsumed = true
+            when (initialTileAction) {
+                MainActivity.TILE_ACTION_RESUME -> {
+                    savedGames.firstOrNull()?.let { enterGame(it, asResume = true) }
+                }
+                MainActivity.TILE_ACTION_DAILY -> navigateTo(HubPage.DAILY)
+                MainActivity.TILE_ACTION_SHUFFLE -> openGame(games.random())
+            }
         }
     }
 
@@ -288,6 +317,23 @@ private fun WearGamesApp(
                     }
 
                     item(key = "sec-quick") { SectionSubHeader("快速开始", spec) }
+
+                    item(key = "daily-challenge") {
+                        TonalActionButton(
+                            title = "每日一题 · ${dailySummary.completedCount}/${dailySummary.tasks.size}",
+                            subtitle = if (dailySummary.streakDays > 0) {
+                                "已连续打卡 ${dailySummary.streakDays} 天 · 今日离线挑战"
+                            } else {
+                                "每日固定残局 / 数织 / 密码 / 数独"
+                            },
+                            icon = "☀",
+                            spec = spec,
+                            badgeColors = BadgeColors(
+                                MaterialTheme.colorScheme.tertiaryContainer,
+                                MaterialTheme.colorScheme.onTertiaryContainer,
+                            ),
+                        ) { navigateTo(HubPage.DAILY) }
+                    }
 
                     if (savedGames.size > 1) {
                         item(key = "saves") {
@@ -524,7 +570,11 @@ private fun WearGamesApp(
                                         spec = spec,
                                     ) {
                                         if (selected.mode == GameModes.XIANGQI) {
-                                            prefs.edit().putBoolean(XiangqiView.PREF_LAUNCH_EMPEROR, false).putInt(XiangqiView.PREF_LAUNCH_MODE, XiangqiEngine.RULE_STANDARD).commit()
+                                            prefs.edit()
+                                                .putBoolean(XiangqiView.PREF_LAUNCH_EMPEROR, false)
+                                                .putInt(XiangqiView.PREF_LAUNCH_MODE, XiangqiEngine.RULE_STANDARD)
+                                                .putInt(XiangqiView.PREF_LAUNCH_ENDGAME_IDX, -1)
+                                                .apply()
                                         }
                                         singlePlayer = true
                                         enterGame(selected)
@@ -537,7 +587,11 @@ private fun WearGamesApp(
                                         spec = spec,
                                     ) {
                                         if (selected.mode == GameModes.XIANGQI) {
-                                            prefs.edit().putBoolean(XiangqiView.PREF_LAUNCH_EMPEROR, false).putInt(XiangqiView.PREF_LAUNCH_MODE, XiangqiEngine.RULE_STANDARD).commit()
+                                            prefs.edit()
+                                                .putBoolean(XiangqiView.PREF_LAUNCH_EMPEROR, false)
+                                                .putInt(XiangqiView.PREF_LAUNCH_MODE, XiangqiEngine.RULE_STANDARD)
+                                                .putInt(XiangqiView.PREF_LAUNCH_ENDGAME_IDX, -1)
+                                                .apply()
                                         }
                                         singlePlayer = true
                                         enterGame(selected)
@@ -556,13 +610,32 @@ private fun WearGamesApp(
                                     ),
                                 ) {
                                     if (selected.mode == GameModes.XIANGQI) {
-                                        prefs.edit().putBoolean(XiangqiView.PREF_LAUNCH_EMPEROR, false).putInt(XiangqiView.PREF_LAUNCH_MODE, XiangqiEngine.RULE_STANDARD).commit()
+                                        prefs.edit()
+                                            .putBoolean(XiangqiView.PREF_LAUNCH_EMPEROR, false)
+                                            .putInt(XiangqiView.PREF_LAUNCH_MODE, XiangqiEngine.RULE_STANDARD)
+                                            .putInt(XiangqiView.PREF_LAUNCH_ENDGAME_IDX, -1)
+                                            .apply()
                                     }
                                     singlePlayer = false
                                     enterGame(selected)
                                 }
                             }
                             if (selected.mode == GameModes.XIANGQI) {
+                                item(key = "xiangqi-endgames") {
+                                    val cleared = remember(prefsRevision) { XiangqiEndgames.clearedCount(prefs) }
+                                    TonalActionButton(
+                                        title = "经典残局 · $cleared/${XiangqiEndgames.count()}",
+                                        subtitle = "20 关古谱绝杀 · 碎片时间红先破局",
+                                        icon = "局",
+                                        spec = spec,
+                                        badgeColors = BadgeColors(
+                                            MaterialTheme.colorScheme.tertiaryContainer,
+                                            MaterialTheme.colorScheme.onTertiaryContainer,
+                                        ),
+                                    ) {
+                                        navigateTo(HubPage.XIANGQI_ENDGAMES)
+                                    }
+                                }
                                 item(key = "xiangqi-emperor-2p") {
                                     TonalActionButton(
                                         title = "御驾亲征 · 双人",
@@ -574,7 +647,11 @@ private fun WearGamesApp(
                                             MaterialTheme.colorScheme.onTertiaryContainer,
                                         ),
                                     ) {
-                                        prefs.edit().putBoolean(XiangqiView.PREF_LAUNCH_EMPEROR, true).putInt(XiangqiView.PREF_LAUNCH_MODE, XiangqiEngine.RULE_EMPEROR).commit()
+                                        prefs.edit()
+                                            .putBoolean(XiangqiView.PREF_LAUNCH_EMPEROR, true)
+                                            .putInt(XiangqiView.PREF_LAUNCH_MODE, XiangqiEngine.RULE_EMPEROR)
+                                            .putInt(XiangqiView.PREF_LAUNCH_ENDGAME_IDX, -1)
+                                            .apply()
                                         singlePlayer = false
                                         enterGame(selected)
                                     }
@@ -590,7 +667,11 @@ private fun WearGamesApp(
                                             MaterialTheme.colorScheme.onTertiaryContainer,
                                         ),
                                     ) {
-                                        prefs.edit().putBoolean(XiangqiView.PREF_LAUNCH_EMPEROR, true).putInt(XiangqiView.PREF_LAUNCH_MODE, XiangqiEngine.RULE_EMPEROR).commit()
+                                        prefs.edit()
+                                            .putBoolean(XiangqiView.PREF_LAUNCH_EMPEROR, true)
+                                            .putInt(XiangqiView.PREF_LAUNCH_MODE, XiangqiEngine.RULE_EMPEROR)
+                                            .putInt(XiangqiView.PREF_LAUNCH_ENDGAME_IDX, -1)
+                                            .apply()
                                         singlePlayer = true
                                         enterGame(selected)
                                     }
@@ -609,7 +690,8 @@ private fun WearGamesApp(
                                         prefs.edit()
                                             .putBoolean(XiangqiView.PREF_LAUNCH_EMPEROR, false)
                                             .putInt(XiangqiView.PREF_LAUNCH_MODE, XiangqiEngine.RULE_MODERN)
-                                            .commit()
+                                            .putInt(XiangqiView.PREF_LAUNCH_ENDGAME_IDX, -1)
+                                            .apply()
                                         singlePlayer = false
                                         enterGame(selected)
                                     }
@@ -628,7 +710,8 @@ private fun WearGamesApp(
                                         prefs.edit()
                                             .putBoolean(XiangqiView.PREF_LAUNCH_EMPEROR, false)
                                             .putInt(XiangqiView.PREF_LAUNCH_MODE, XiangqiEngine.RULE_MODERN)
-                                            .commit()
+                                            .putInt(XiangqiView.PREF_LAUNCH_ENDGAME_IDX, -1)
+                                            .apply()
                                         singlePlayer = true
                                         enterGame(selected)
                                     }
@@ -647,7 +730,8 @@ private fun WearGamesApp(
                                         prefs.edit()
                                             .putBoolean(XiangqiView.PREF_LAUNCH_EMPEROR, false)
                                             .putInt(XiangqiView.PREF_LAUNCH_MODE, XiangqiEngine.RULE_JIANG)
-                                            .commit()
+                                            .putInt(XiangqiView.PREF_LAUNCH_ENDGAME_IDX, -1)
+                                            .apply()
                                         singlePlayer = false
                                         enterGame(selected)
                                     }
@@ -666,7 +750,8 @@ private fun WearGamesApp(
                                         prefs.edit()
                                             .putBoolean(XiangqiView.PREF_LAUNCH_EMPEROR, false)
                                             .putInt(XiangqiView.PREF_LAUNCH_MODE, XiangqiEngine.RULE_JIANG)
-                                            .commit()
+                                            .putInt(XiangqiView.PREF_LAUNCH_ENDGAME_IDX, -1)
+                                            .apply()
                                         singlePlayer = true
                                         enterGame(selected)
                                     }
@@ -699,16 +784,140 @@ private fun WearGamesApp(
                     )
                 }
 
+                HubPage.DAILY -> HubListScreen(
+                    title = "每日一题",
+                    subtitle = if (dailySummary.streakDays > 0) {
+                        "今日 ${dailySummary.completedCount}/${dailySummary.tasks.size} · 连签 ${dailySummary.streakDays} 天"
+                    } else {
+                        "今日 ${dailySummary.completedCount}/${dailySummary.tasks.size} · 纯离线固定题"
+                    },
+                    edgeLabel = "返回",
+                    onEdgeClick = ::navigateBack,
+                ) { spec ->
+                    items(items = dailySummary.tasks, key = { it.id }, contentType = { "daily" }) { task ->
+                        val targetGame = remember(task.mode) { games.firstOrNull { it.mode == task.mode } }
+                        TonalActionButton(
+                            title = if (task.completed) "✓ ${task.title}" else task.title,
+                            subtitle = if (task.completed) "今日已完成 · 可再次挑战" else task.subtitle,
+                            icon = if (task.completed) "✓" else task.icon,
+                            spec = spec,
+                            badgeColors = if (task.completed) {
+                                BadgeColors(
+                                    MaterialTheme.colorScheme.tertiaryContainer,
+                                    MaterialTheme.colorScheme.onTertiaryContainer,
+                                )
+                            } else {
+                                BadgeColors(
+                                    MaterialTheme.colorScheme.primaryContainer,
+                                    MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            },
+                        ) {
+                            if (targetGame != null) {
+                                DailyChallenge.prepareLaunch(prefs, task)
+                                if (task.mode == GameModes.XIANGQI) {
+                                    prefs.edit()
+                                        .putInt(XiangqiView.PREF_LAUNCH_ENDGAME_IDX, task.seedIndex)
+                                        .putInt(XiangqiView.PREF_LAUNCH_MODE, XiangqiEngine.RULE_STANDARD)
+                                        .apply()
+                                }
+                                enterGame(targetGame, asResume = false, forceSingle = true)
+                            }
+                        }
+                    }
+                }
+
+                HubPage.ACHIEVEMENTS -> {
+                    val badges = remember(prefsRevision) { evaluateAchievements(prefs) }
+                    val unlocked = remember(badges) { badges.filter { it.unlocked } }
+                    val locked = remember(badges) { badges.filterNot { it.unlocked } }
+                    HubListScreen(
+                        title = "成就徽章",
+                        subtitle = "已解锁 ${unlocked.size} / ${badges.size}",
+                        edgeLabel = "返回",
+                        onEdgeClick = ::navigateBack,
+                    ) { spec ->
+                        if (unlocked.isNotEmpty()) {
+                            item(key = "sec-unlocked") { SectionSubHeader("已解锁 (${unlocked.size})", spec) }
+                            items(items = unlocked, key = { it.id }, contentType = { "badge" }) { b ->
+                                InfoCard("${b.icon}  ${b.title} · 已达成", "${b.description}\n进度：${b.progressLabel}", spec)
+                            }
+                        }
+                        if (locked.isNotEmpty()) {
+                            item(key = "sec-locked") { SectionSubHeader("待解锁 (${locked.size})", spec) }
+                            items(items = locked, key = { it.id }, contentType = { "badge" }) { b ->
+                                InfoCard("${b.icon}  ${b.title}", "${b.description}\n进度：${b.progressLabel}", spec)
+                            }
+                        }
+                    }
+                }
+
+                HubPage.XIANGQI_ENDGAMES -> {
+                    val total = XiangqiEndgames.count()
+                    val cleared = remember(prefsRevision) { XiangqiEndgames.clearedCount(prefs) }
+                    val indices = remember { (0 until total).toList() }
+                    val xqGame = remember { games.first { it.mode == GameModes.XIANGQI } }
+                    HubListScreen(
+                        title = "象棋经典残局",
+                        subtitle = "已破 $cleared / $total 关 · 红先胜",
+                        edgeLabel = "返回",
+                        onEdgeClick = ::navigateBack,
+                    ) { spec ->
+                        items(items = indices, key = { "xq-eg-$it" }, contentType = { "endgame" }) { idx ->
+                            val puzzle = remember(idx) { XiangqiEndgames.get(idx) }
+                            val done = remember(prefsRevision, idx) { XiangqiEndgames.isCleared(prefs, idx) }
+                            TonalActionButton(
+                                title = if (done) "✓ ${idx + 1}. ${puzzle.name}" else "${idx + 1}. ${puzzle.name}",
+                                subtitle = puzzle.hint,
+                                icon = if (done) "✓" else "${idx + 1}",
+                                spec = spec,
+                                badgeColors = if (done) {
+                                    BadgeColors(
+                                        MaterialTheme.colorScheme.tertiaryContainer,
+                                        MaterialTheme.colorScheme.onTertiaryContainer,
+                                    )
+                                } else {
+                                    BadgeColors(
+                                        MaterialTheme.colorScheme.primaryContainer,
+                                        MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                },
+                            ) {
+                                prefs.edit()
+                                    .putInt(XiangqiView.PREF_LAUNCH_ENDGAME_IDX, idx)
+                                    .putInt(XiangqiView.PREF_LAUNCH_MODE, XiangqiEngine.RULE_STANDARD)
+                                    .putBoolean(XiangqiView.PREF_LAUNCH_EMPEROR, false)
+                                    .apply()
+                                enterGame(xqGame, asResume = false, forceSingle = true)
+                            }
+                        }
+                    }
+                }
+
                 HubPage.TOOLS -> HubListScreen(
                     title = "设置与关于",
-                    subtitle = "统一偏好、战绩和应用信息",
+                    subtitle = "统一偏好、战绩、成就和应用信息",
                     edgeLabel = "返回",
                     onEdgeClick = ::navigateBack,
                 ) { spec ->
                     item(key = "settings") {
-                        TonalActionButton("设置", "触觉、声音、动画、性能和左右手", "⚙", spec) {
+                        TonalActionButton("设置", "触觉、声音、表冠、AI 难度与性能", "⚙", spec) {
                             navigateTo(HubPage.SETTINGS)
                         }
+                    }
+                    item(key = "achievements") {
+                        val badges = remember(prefsRevision) { evaluateAchievements(prefs) }
+                        val unlockedCount = remember(badges) { badges.count { it.unlocked } }
+                        TonalActionButton(
+                            "成就徽章",
+                            "已解锁 $unlockedCount / ${badges.size} 枚离线徽章",
+                            "♛",
+                            spec,
+                            badgeColors = BadgeColors(
+                                MaterialTheme.colorScheme.primaryContainer,
+                                MaterialTheme.colorScheme.onPrimaryContainer,
+                            ),
+                        ) { navigateTo(HubPage.ACHIEVEMENTS) }
                     }
                     item(key = "records") {
                         TonalActionButton(
@@ -872,6 +1081,20 @@ private fun WearGamesApp(
                         "saver" -> "省电"
                         else -> "平衡"
                     }
+                    val rotarySens = remember(prefsRevision) { AppSettings.rotarySensitivity(prefs) }
+                    val rotaryLabel = when (rotarySens) {
+                        "low" -> "低"
+                        "high" -> "高"
+                        else -> "标准"
+                    }
+                    val aiDiff = remember(prefsRevision) { AppSettings.aiDifficultyKey(prefs) }
+                    val aiLabel = when (aiDiff) {
+                        "easy" -> "简单"
+                        "master" -> "大师"
+                        else -> "标准"
+                    }
+                    var confirmClearSavesUntil by remember { mutableLongStateOf(0L) }
+                    var confirmResetStatsUntil by remember { mutableLongStateOf(0L) }
 
                     HubListScreen(
                         title = "设置",
@@ -933,8 +1156,48 @@ private fun WearGamesApp(
                             }
                         }
 
-                        item(key = "sec-control") { SectionSubHeader("操控与性能", spec) }
+                        item(key = "sec-control") { SectionSubHeader("操控、AI 与性能", spec) }
 
+                        item(key = "rotary-sens") {
+                            TonalActionButton(
+                                title = "表冠灵敏度 · $rotaryLabel",
+                                subtitle = "适配不同手表的物理表冠阻尼手感",
+                                icon = "◎",
+                                spec = spec,
+                                badgeColors = BadgeColors(
+                                    MaterialTheme.colorScheme.secondaryContainer,
+                                    MaterialTheme.colorScheme.onSecondaryContainer,
+                                ),
+                            ) {
+                                val next = when (rotarySens) {
+                                    "normal" -> "high"
+                                    "high" -> "low"
+                                    else -> "normal"
+                                }
+                                prefs.edit().putString(AppSettings.KEY_ROTARY_SENSITIVITY, next).apply()
+                                refreshPrefs()
+                            }
+                        }
+                        item(key = "ai-diff") {
+                            TonalActionButton(
+                                title = "棋类 AI 难度 · $aiLabel",
+                                subtitle = "作用于中国象棋、国际象棋（大师启用多层搜索）",
+                                icon = "♟",
+                                spec = spec,
+                                badgeColors = BadgeColors(
+                                    MaterialTheme.colorScheme.primaryContainer,
+                                    MaterialTheme.colorScheme.onPrimaryContainer,
+                                ),
+                            ) {
+                                val next = when (aiDiff) {
+                                    "normal" -> "master"
+                                    "master" -> "easy"
+                                    else -> "normal"
+                                }
+                                prefs.edit().putString(AppSettings.KEY_AI_DIFFICULTY, next).apply()
+                                refreshPrefs()
+                            }
+                        }
                         item(key = "hand") {
                             SettingSwitchItem(
                                 title = "左手模式",
@@ -962,7 +1225,7 @@ private fun WearGamesApp(
                         item(key = "perf") {
                             TonalActionButton(
                                 title = "性能模式 · $perfLabel",
-                                subtitle = "流畅跟随刷新 · 平衡降负载 · 省电限帧",
+                                subtitle = "流畅跟随刷新 · 平衡 40fps 降负载 · 省电 25fps",
                                 icon = "⚡",
                                 spec = spec,
                                 badgeColors = BadgeColors(
@@ -978,6 +1241,57 @@ private fun WearGamesApp(
                                 prefs.edit().putString(AppSettings.KEY_PERFORMANCE, next).apply()
                                 refreshPrefs()
                                 onThemeSettingChanged()
+                            }
+                        }
+
+                        item(key = "sec-data") { SectionSubHeader("数据管理", spec) }
+
+                        item(key = "clear-saves") {
+                            val armed = SystemClock.elapsedRealtime() <= confirmClearSavesUntil
+                            TonalActionButton(
+                                title = if (armed) "再次点击确认清空存档" else "清空全部游戏存档",
+                                subtitle = "仅清除所有自动与手动存档槽，不影响战绩",
+                                icon = "⌫",
+                                spec = spec,
+                                badgeColors = BadgeColors(
+                                    MaterialTheme.colorScheme.errorContainer,
+                                    MaterialTheme.colorScheme.onErrorContainer,
+                                ),
+                            ) {
+                                val now = SystemClock.elapsedRealtime()
+                                if (now <= confirmClearSavesUntil) {
+                                    clearAllSaves(prefs)
+                                    confirmClearSavesUntil = 0L
+                                    refreshPrefs()
+                                    Toast.makeText(context, "已清空全部存档", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    confirmClearSavesUntil = now + 2_500L
+                                    Toast.makeText(context, "再点一次确认清空存档", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                        item(key = "reset-stats") {
+                            val armed = SystemClock.elapsedRealtime() <= confirmResetStatsUntil
+                            TonalActionButton(
+                                title = if (armed) "再次点击确认重置战绩" else "重置战绩与每日进度",
+                                subtitle = "清除胜负记录、每日连签与残局通关标记",
+                                icon = "↺",
+                                spec = spec,
+                                badgeColors = BadgeColors(
+                                    MaterialTheme.colorScheme.errorContainer,
+                                    MaterialTheme.colorScheme.onErrorContainer,
+                                ),
+                            ) {
+                                val now = SystemClock.elapsedRealtime()
+                                if (now <= confirmResetStatsUntil) {
+                                    resetAllStats(prefs)
+                                    confirmResetStatsUntil = 0L
+                                    refreshPrefs()
+                                    Toast.makeText(context, "已重置战绩与进度", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    confirmResetStatsUntil = now + 2_500L
+                                    Toast.makeText(context, "再点一次确认重置战绩", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }
                     }
@@ -1149,48 +1463,7 @@ private fun GameHost(
                     }
                     return view
                 }
-                when {
-                    TetrisView.supportsMode(game.mode) -> attach(TetrisView(context))
-                    SnakeView.supportsMode(game.mode) -> attach(SnakeView(context))
-                    FlappyView.supportsMode(game.mode) -> attach(FlappyView(context))
-                    RunnerView.supportsMode(game.mode) -> attach(RunnerView(context))
-                    PongView.supportsMode(game.mode) -> attach(PongView(context))
-                    BreakoutView.supportsMode(game.mode) -> attach(BreakoutView(context))
-                    BounceView.supportsMode(game.mode) -> attach(BounceView(context))
-                    PinballView.supportsMode(game.mode) -> attach(PinballView(context))
-                    LaneDodgeView.supportsMode(game.mode) -> attach(LaneDodgeView(context))
-                    StackView.supportsMode(game.mode) -> attach(StackView(context))
-                    OrbitRunnerView.supportsMode(game.mode) -> attach(OrbitRunnerView(context))
-                    PulseRingView.supportsMode(game.mode) -> attach(PulseRingView(context))
-                    DialDefendView.supportsMode(game.mode) -> attach(DialDefendView(context))
-                    ColorCodeView.supportsMode(game.mode) -> attach(ColorCodeView(context))
-                    ClockDefenseView.supportsMode(game.mode) -> attach(ClockDefenseView(context))
-                    KnifeHitView.supportsMode(game.mode) -> attach(KnifeHitView(context))
-                    PopStarView.supportsMode(game.mode) -> attach(PopStarView(context))
-                    SchulteView.supportsMode(game.mode) -> attach(SchulteView(context))
-                    DotsBoxesView.supportsMode(game.mode) -> attach(DotsBoxesView(context))
-                    SpaceShooterView.supportsMode(game.mode) -> attach(SpaceShooterView(context))
-                    StroopView.supportsMode(game.mode) -> attach(StroopView(context))
-                    NonogramView.supportsMode(game.mode) -> attach(NonogramView(context))
-                    StarCatcherView.supportsMode(game.mode) -> attach(StarCatcherView(context))
-                    Match3View.supportsMode(game.mode) -> attach(Match3View(context))
-                    FruitSliceView.supportsMode(game.mode) -> attach(FruitSliceView(context))
-                    GoldMinerView.supportsMode(game.mode) -> attach(GoldMinerView(context))
-                    NeonMergeView.supportsMode(game.mode) -> attach(NeonMergeView(context))
-                    SimonView.supportsMode(game.mode) -> attach(SimonView(context))
-                    XiangqiView.supportsMode(game.mode) -> attach(XiangqiView(context))
-                    ChessView.supportsMode(game.mode) -> attach(ChessView(context))
-                    Game2048View.supportsMode(game.mode) -> attach(Game2048View(context))
-                    GomokuView.supportsMode(game.mode) -> attach(GomokuView(context))
-                    Connect4View.supportsMode(game.mode) -> attach(Connect4View(context))
-                    ReversiView.supportsMode(game.mode) -> attach(ReversiView(context))
-                    SudokuView.supportsMode(game.mode) -> attach(SudokuView(context))
-                    MinesView.supportsMode(game.mode) -> attach(MinesView(context))
-                    MazeView.supportsMode(game.mode) -> attach(MazeView(context))
-                    SokobanView.supportsMode(game.mode) -> attach(SokobanView(context))
-                    ClassicMiniGameView.supportsMode(game.mode) -> attach(ClassicMiniGameView(context))
-                    else -> error("Unsupported game mode: ${game.mode}")
-                }
+                attach(GameViewRegistry.create(context, game.mode))
             },
             update = { view ->
                 view.applyThemePalette(

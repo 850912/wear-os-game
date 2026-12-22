@@ -102,6 +102,27 @@ public final class XiangqiEngine {
         history.clear();
     }
 
+    /** Loads an arbitrary 10x9 board layout (used by Classic Endgame puzzles). */
+    public void loadCustomBoard(String[] rows, boolean redToMove) {
+        ruleMode = RULE_STANDARD;
+        for (int y = 0; y < ROWS; y++) {
+            String row = (rows != null && y < rows.length) ? rows[y] : "";
+            for (int x = 0; x < COLS; x++) {
+                char ch = (x < row.length()) ? row.charAt(x) : '.';
+                board[y][x] = (ch == '.' || ch == ' ') ? 0 : ch;
+            }
+        }
+        redTurn = redToMove;
+        redParadropCd = 0;
+        blackParadropCd = 0;
+        jiangRedMoves = 0;
+        jiangBlackMoves = 0;
+        jiangRedFunds = 0;
+        jiangBlackFunds = 0;
+        lastEventLabel = "";
+        history.clear();
+    }
+
     public char pieceAt(int x, int y) {
         return inside(x, y) ? board[y][x] : 0;
     }
@@ -1228,10 +1249,18 @@ public final class XiangqiEngine {
 
     /** Cheap watch-friendly opponent: captures & smart modern fusions first, then centralizing moves. */
     public int[] chooseAiMove() {
+        return chooseAiMove(AppSettings.AI_NORMAL);
+    }
+
+    /** Difficulty-scaled AI: Easy (relaxed), Normal (1-ply tactical), Master (2-ply counter-reply search). */
+    public int[] chooseAiMove(int difficulty) {
         boolean old = redTurn;
         if (old) return null;
         int[] best = null;
         int bestScore = Integer.MIN_VALUE;
+        long deadline = difficulty == AppSettings.AI_MASTER ? (System.nanoTime() + 320_000_000L) : Long.MAX_VALUE;
+        java.util.Random noise = difficulty == AppSettings.AI_EASY ? new java.util.Random() : null;
+
         for (int sy = 0; sy < ROWS; sy++) for (int sx = 0; sx < COLS; sx++) {
             if (Thread.currentThread().isInterrupted()) return best;
             if (!belongsToTurn(sx, sy)) continue;
@@ -1241,13 +1270,11 @@ public final class XiangqiEngine {
                 char target = board[ty][tx];
                 int score;
                 if (isModernRules() && target != 0 && !isRedPiece(target)) {
-                    // Friendly fusion evaluation
                     char fused = fusedPiece(moving, target);
                     score = 180 + pieceValue(Character.toUpperCase(fused)) / 5;
                 } else {
                     score = target == 0 ? 0 : 100 + pieceValue(Character.toUpperCase(target));
                     if (isModernRules() && Character.toUpperCase(moving) == 'M' && target != 0) {
-                        // Missile self-destructs: if striking King while enemy has Advisor, it only trades for Advisor!
                         if (Character.toUpperCase(target) == 'K' && hasAdvisor(true)) {
                             score = 100 + pieceValue('A') - pieceValue('M');
                         } else {
@@ -1260,17 +1287,26 @@ public final class XiangqiEngine {
                 board[ty][tx] = (isModernRules() && target != 0 && !isRedPiece(target))
                         ? fusedPiece(moving, target) : moving;
                 if (isInCheck(true)) score += 45;
-                boolean threatened = false;
-                for (int y = 0; y < ROWS && !threatened; y++) for (int x = 0; x < COLS; x++) {
-                    char attacker = board[y][x];
-                    if (attacker != 0 && isRedPiece(attacker) && pieceCanMoveRaw(attacker, x, y, tx, ty)) {
-                        threatened = true;
-                        break;
+
+                if (difficulty == AppSettings.AI_MASTER && System.nanoTime() < deadline) {
+                    // 2-ply lookahead: evaluate Red's strongest immediate recapture / check counter
+                    int worstRedReply = evaluateBestRedCounter();
+                    score -= worstRedReply;
+                } else {
+                    boolean threatened = false;
+                    for (int y = 0; y < ROWS && !threatened; y++) for (int x = 0; x < COLS; x++) {
+                        char attacker = board[y][x];
+                        if (attacker != 0 && isRedPiece(attacker) && pieceCanMoveRaw(attacker, x, y, tx, ty)) {
+                            threatened = true;
+                            break;
+                        }
                     }
+                    if (threatened) score -= pieceValue(Character.toUpperCase(board[ty][tx])) / 2;
                 }
-                if (threatened) score -= pieceValue(Character.toUpperCase(board[ty][tx])) / 2;
+
                 board[sy][sx] = moving;
                 board[ty][tx] = target;
+                if (noise != null) score += noise.nextInt(140) - 70;
                 if (score > bestScore) { bestScore = score; best = new int[]{sx, sy, tx, ty}; }
             }
         }
@@ -1279,6 +1315,31 @@ public final class XiangqiEngine {
             if (shouldSpend) return new int[]{-1, -1, -1, -1};
         }
         return best;
+    }
+
+    /** Estimates Red's strongest 1-ply counter-attack on the current board (used by Master AI). */
+    private int evaluateBestRedCounter() {
+        int maxGain = 0;
+        boolean savedTurn = redTurn;
+        redTurn = true;
+        for (int y = 0; y < ROWS; y++) {
+            for (int x = 0; x < COLS; x++) {
+                char attacker = board[y][x];
+                if (attacker == 0 || !isRedPiece(attacker)) continue;
+                for (int ty = 0; ty < ROWS; ty++) {
+                    for (int tx = 0; tx < COLS; tx++) {
+                        char victim = board[ty][tx];
+                        if (victim == 0 || isRedPiece(victim)) continue;
+                        if (pieceCanMoveRaw(attacker, x, y, tx, ty)) {
+                            int val = pieceValue(Character.toUpperCase(victim));
+                            if (val > maxGain) maxGain = val;
+                        }
+                    }
+                }
+            }
+        }
+        redTurn = savedTurn;
+        return (int) (maxGain * 0.85f);
     }
 
     private int pieceValue(char piece) {

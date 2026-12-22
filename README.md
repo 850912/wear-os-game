@@ -1,44 +1,34 @@
-# 腕上小游戏 Wear OS · v8.1.1
+# 腕上小游戏 Wear OS · v9.0.0
 
-面向 Wear OS 小屏和圆屏的离线游戏合集，当前保留 **29 款游戏**。导航使用 Wear Compose Material 3，游戏使用原生 Canvas；棋盘规则与渲染分离。
+面向 Wear OS 圆屏与小屏手表打造的纯离线游戏合集，现收录 **47 款游戏**，零广告、零联网依赖。导航基于 Wear Compose Material 3 Expressive，游戏渲染采用零帧内对象分配的原生 Canvas，并适配物理表冠、多槽存档与 Wear OS 快捷磁贴。
 
-## 本次更新
+## v9.0.0 核心升级
 
-- 俄罗斯方块统一为轻点旋转、横滑移动、短下滑软降、长下滑硬降；暂停/继续放到底部，保留独立 HOLD。
-- 下落间隔从 1000ms 随等级缓慢下降，最快 650ms；触底提供 550ms 锁定宽限，最多重置 8 次。
-- 象棋增加单人 AI；象棋、五子棋、国际象棋支持双指缩放，放大后单指拖动棋盘。
-- 国际象棋采用 chesslib 1.3.4 处理合法走法、王车易位、吃过路兵、升变和胜负判断，支持 AI 与双人模式。
-- AI 在后台基于局面快照计算，重开或离开页面会取消旧任务。
-- 选择页面采用官方 TransformingLazyColumn、SurfaceTransformation 与 ScreenScaffold，移除重复页面组合与逐项入场动画；页面只使用短淡入。
-- 设置通过 SharedPreferences 监听更新显示，点击后保持列表位置。
-- 帧调度合并到单个可取消的 VSYNC 回调；静态棋盘和离散计时游戏按事件刷新。
-- 修复乒乓球拖动改变物理时钟、记忆闪烁旧延迟任务干扰重开，以及黑白棋跳过玩家回合后的 AI 连走问题。
-- 删除 53 个重复或内容不足的目录条目以及四套相关渲染实现，新增国际象棋后共 29 款。保留游戏原有 ID，国际象棋使用独立 ID 1001。
+- **游戏 UI 视觉全面精修（告别“毛坯房”）**：
+  - 引入零分配轻量特效库 [`GameVfx`](app/src/main/java/com/example/wearboardgames/GameVfx.java)，彻底重做 **极速切果**（木纹道场背景、5 种分层水果与炸弹火花、真实切半飞散物理、果汁飞溅残留、双层发光刀光）、**黄金矿工**（地下岩层、切割钻石、双爪机械夹）、**极速飞刀**（年轮原木靶盘、金属飞刀、木屑飞溅与后坐力）、**战机突围**（卷轴星空、喷焰双翼战机、异星无人机）、**星雨捕手**（五角金星、切面宝石、拖尾陨石）、**宝石三消**（5 种差异化多面体切割宝石）、**同色消除**（立体星块与爆破粒子）、**表盘防卫**（旋转雷达扫描、表盘刻度、护盾核心与表冠瞄准）与 **霓虹合成**（带等级编号与合成冲击波的玻璃能量球）。
+- **Wear OS 原生新玩法与系统功能**：
+  - 新增纯表冠触觉游戏 **《保险箱解码》**（旋转表冠感受精细震动阻尼，捕捉暗锁甜点破解三道销钉）。
+  - 新增 **Wear OS 快捷磁贴（Tile）**：抬腕左滑 1 秒继续上次存档、打开每日一题或随机开一局。
+  - 新增 **「每日一题」离线挑战**（按日期种子固定生成 5 项每日任务，记录连签天数）与 **「成就徽章」体系**（13 枚离线成就）。
+  - 中国象棋新增 **20 关经典古谱残局**（白脸将、双车错、马后炮、卧槽马、铁门栓等）与 **AI 难度分级**（简单 / 标准 / 大师）；国际象棋引擎升级为 **Alpha-Beta 剪枝 + Piece-Square Tables 位置分评估**。
+- **体验与稳定性修复**：
+  - 为点格棋、色彩破译、同色消除、数织绘谜（题库扩充至 24 关）、宝石三消、霓虹合成全部补齐 **自动 + 手动多槽存档**。
+  - 设置页新增 **表冠灵敏度**（低 / 标准 / 高）、**棋类 AI 难度** 与二次确认的 **清空存档 / 重置战绩**。
+  - 修复 GitHub Actions `platforms;android-37.0` 构建、平衡模式帧率调度（~40fps）、极速反应战绩单位（`ms`）、21 点 J/Q/K 花牌显示、井字棋 Minimax 绝对不败 AI 以及玩法说明/战报浮层表冠翻页。
 
-## 保留游戏
+## 游戏列表（47 款）
 
-- 棋盘：象棋、国际象棋、五子棋、井字棋、四子棋、黑白棋、Nim。
-- 益智：2048、数字华容道、熄灯、扫雷、记忆配对、迷宫、数独、推箱子。
-- 街机：俄罗斯方块、贪吃蛇、跳跃小鸟、乒乓球、打砖块、弹跳、弹珠、跑酷、三道闪避、叠塔。
-- 短局：记忆闪烁、打地鼠、21 点、极速反应。
-
-准确名称和路由以 GameCatalog.kt 为准。旧版删除游戏的收藏/最近记录不会显示，保留游戏仍沿用原存档 ID。
+- **棋盘对战（8 款）**：中国象棋（经典 / 残局 / 御驾亲征 / 现代作战 / 老蒋模式）、国际象棋、五子棋、井字棋、四子棋、黑白棋、Nim 取石、点格棋。
+- **益智解谜（13 款）**：2048、色彩破译、同色消除、数织绘谜（24 关）、宝石三消、霓虹合成、数字华容道、熄灯解谜、迷你扫雷、记忆配对、迷宫逃脱、数独、推箱子。
+- **街机经典（17 款）**：星环跃迁、表盘破砖、表盘防卫、战机突围、星雨捕手、极速切果、黄金矿工、俄罗斯方块（经典 / 恶搞自选）、贪吃蛇、跳跃小鸟、腕上乒乓、砖块破坏、弹球挑战、迷你弹珠台、像素跑酷、三道闪避、叠塔。
+- **轻松挑战（9 款）**：保险箱解码（NEW）、节奏光环、极速飞刀、舒尔特方格、颜色反应、记忆闪烁、打地鼠、21 点、极速反应。
 
 ## 构建与验证
 
-使用 JDK 17、Gradle 8.7、AGP 8.6.1、Kotlin 2.1.21、Android SDK 35、Wear Compose 1.6.2。
+环境要求：JDK 17+、Gradle 9.4.1、AGP 9.2.1、Kotlin 2.4.0、Android SDK 37 (`platforms;android-37.0`)、Build-Tools 36.0.0。
 
 ```bash
-gradle :app:testDebugUnitTest :app:lintRelease :app:assembleDebug :app:assembleRelease --no-daemon
+./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleDebug :app:assembleRelease --no-daemon
 ```
 
-GitHub Actions 上传 wear-os-game-debug、wear-os-game-release 和 validation-reports。Release 开启 R8 与资源压缩；没有配置发布密钥时使用调试签名，适合侧载测试。真机性能应使用 Release APK 评估。
-
-现有基线配置保留，普通构建不会启动模拟器重新采集 Baseline Profile。本地环境无 Android SDK，纯 Java 规则测试在本地执行，Android 编译、完整单测和 Lint 交由 CI 验证。本次未进行手表帧率、功耗或触屏可用性实测。
-
-## 参考
-
-- [Wear Compose 列表](https://developer.android.com/training/wearables/compose/lists)
-- [Compose 性能最佳实践](https://developer.android.com/develop/ui/compose/performance/bestpractices)
-- [Wear Compose](https://developer.android.com/training/wearables/compose)
-- 第三方许可见 THIRD_PARTY_NOTICES.md。
+历史版本的构建记录与验证报告已归档至 `docs/archive/`；第三方开源许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

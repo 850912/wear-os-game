@@ -21,10 +21,12 @@ public final class XiangqiView extends ZoomBoardView {
     private static final int MODE = GameModes.XIANGQI;
     public static final String PREF_LAUNCH_EMPEROR = "xiangqi_launch_emperor";
     public static final String PREF_LAUNCH_MODE = "xiangqi_launch_mode";
+    public static final String PREF_LAUNCH_ENDGAME_IDX = "xiangqi_launch_endgame_idx";
 
     private final XiangqiEngine engine = new XiangqiEngine();
     private int sx = -1, sy = -1, pendingTx = -1, pendingTy = -1;
     private boolean over;
+    private int endgameIdx = -1;
     private final RectF wood = new RectF();
     private final ArrayDeque<String> undoStack = new ArrayDeque<>();
     private final ArrayList<String> eventHistory = new ArrayList<>();
@@ -38,10 +40,25 @@ public final class XiangqiView extends ZoomBoardView {
     @Override protected void resetGame() {
         cancelAi();
         viewport.reset();
-        int launchMode = prefs.getInt(PREF_LAUNCH_MODE,
-                prefs.getBoolean(PREF_LAUNCH_EMPEROR, false) ? XiangqiEngine.RULE_EMPEROR : XiangqiEngine.RULE_STANDARD);
-        engine.setRuleMode(launchMode);
-        engine.reset();
+        int dailySeed = DailyChallenge.consumePendingSeed(prefs, MODE);
+        int requestedEndgame = dailySeed >= 0 ? dailySeed : prefs.getInt(PREF_LAUNCH_ENDGAME_IDX, -1);
+        if (requestedEndgame >= 0) {
+            // If replaying after winning an endgame, advance to the next classic puzzle
+            if (endgameIdx >= 0 && over && dailySeed < 0) {
+                endgameIdx = (endgameIdx + 1) % XiangqiEndgames.count();
+                prefs.edit().putInt(PREF_LAUNCH_ENDGAME_IDX, endgameIdx).apply();
+            } else {
+                endgameIdx = Math.floorMod(requestedEndgame, XiangqiEndgames.count());
+            }
+            XiangqiEndgames.EndgamePuzzle puzzle = XiangqiEndgames.get(endgameIdx);
+            engine.loadCustomBoard(puzzle.rows, true);
+        } else {
+            endgameIdx = -1;
+            int launchMode = prefs.getInt(PREF_LAUNCH_MODE,
+                    prefs.getBoolean(PREF_LAUNCH_EMPEROR, false) ? XiangqiEngine.RULE_EMPEROR : XiangqiEngine.RULE_STANDARD);
+            engine.setRuleMode(launchMode);
+            engine.reset();
+        }
         undoStack.clear();
         eventHistory.clear();
         eventSeq = 0;
@@ -62,12 +79,21 @@ public final class XiangqiView extends ZoomBoardView {
     }
 
     @Override protected String modeGuideTitle() {
+        if (endgameIdx >= 0) return "残局提示";
         if (engine.isJiangMode()) return "老蒋模式说明";
         if (engine.isModernMode()) return "现代作战说明";
         return null;
     }
 
     @Override protected List<String> modeGuideLines() {
+        if (endgameIdx >= 0) {
+            XiangqiEndgames.EndgamePuzzle puz = XiangqiEndgames.get(endgameIdx);
+            return Arrays.asList(
+                    "当前残局：第 " + (endgameIdx + 1) + "/" + XiangqiEndgames.count() + " 关 · " + puz.name,
+                    "破局思路：" + puz.hint,
+                    "红方先手，将死黑方即可通关并解锁下一局"
+            );
+        }
         if (engine.isJiangMode()) {
             return Arrays.asList(
                     "开局满编现代旅·自带$2军费·双帅皆「蒋」",
@@ -137,7 +163,9 @@ public final class XiangqiView extends ZoomBoardView {
         boolean emperor = engine.isEmperorMode();
         boolean jiang = engine.isJiangMode();
         boolean modern = engine.isModernRules();
-        String title = jiang ? "老蒋模式" : modern ? "现代作战" : emperor ? "御驾亲征" : "中国象棋";
+        String title = endgameIdx >= 0
+                ? ("残局 · " + XiangqiEndgames.nameAt(endgameIdx))
+                : jiang ? "老蒋模式" : modern ? "现代作战" : emperor ? "御驾亲征" : "中国象棋";
         String state;
         if (aiThinking) {
             state = jiang ? "黑蒋微操中" : "黑方思考中";
@@ -447,8 +475,13 @@ public final class XiangqiView extends ZoomBoardView {
         }
         if (result == XiangqiEngine.MoveResult.RED_WINS || result == XiangqiEngine.MoveResult.BLACK_WINS) {
             over = true;
-            String sub = engine.isJiangMode() ? "老蒋微操对局" : engine.isModernMode() ? "现代合成作战" : engine.isEmperorMode() ? "御驾亲征对局" : "完整规则对局";
-            finishRound(1, result == XiangqiEngine.MoveResult.RED_WINS ? "红方获胜" : "黑方获胜", sub, 1);
+            if (endgameIdx >= 0 && result == XiangqiEngine.MoveResult.RED_WINS) {
+                XiangqiEndgames.markCleared(prefs, endgameIdx);
+                finishRound(1, "破局成功！", "已通关 · " + XiangqiEndgames.nameAt(endgameIdx) + "（轻点下一关）", 1);
+            } else {
+                String sub = engine.isJiangMode() ? "老蒋微操对局" : engine.isModernMode() ? "现代合成作战" : engine.isEmperorMode() ? "御驾亲征对局" : "完整规则对局";
+                finishRound(1, result == XiangqiEngine.MoveResult.RED_WINS ? "红方获胜" : "黑方获胜", sub, 1);
+            }
         }
         startAi();
         invalidate();
@@ -458,12 +491,22 @@ public final class XiangqiView extends ZoomBoardView {
         if (over || !isSinglePlayer() || engine.isRedTurn() || aiThinking) return;
         final String snapshot = engine.serialize();
         final int rule = engine.getRuleMode();
+        final int diff = endgameIdx >= 0 ? AppSettings.AI_MASTER : AppSettings.aiDifficulty(prefs);
         requestAi(() -> {
             XiangqiEngine copy = new XiangqiEngine(rule);
             if (!copy.restore(snapshot)) throw new IllegalStateException("Invalid Xiangqi snapshot");
-            return copy.chooseAiMove();
+            return copy.chooseAiMove(diff);
         }, move -> {
-            if (move == null) { over = true; finishRound(1, "红方获胜", "黑方无合法走法", 1); return; }
+            if (move == null) {
+                over = true;
+                if (endgameIdx >= 0) {
+                    XiangqiEndgames.markCleared(prefs, endgameIdx);
+                    finishRound(1, "破局成功！", "黑方无合法走法 · 轻点下一关", 1);
+                } else {
+                    finishRound(1, "红方获胜", "黑方无合法走法", 1);
+                }
+                return;
+            }
             if (move[0] == -1) {
                 if (engine.triggerAiJiangSpend()) {
                     String ev = engine.getLastEventLabel();
@@ -475,7 +518,7 @@ public final class XiangqiView extends ZoomBoardView {
                     invalidate();
                     return;
                 }
-                move = engine.chooseAiMove();
+                move = engine.chooseAiMove(diff);
                 if (move == null || move[0] == -1) { over = true; finishRound(1, "红方获胜", "黑方无合法走法", 1); return; }
             }
             XiangqiEngine.MoveResult result = engine.move(move[0], move[1], move[2], move[3]);
@@ -486,7 +529,8 @@ public final class XiangqiView extends ZoomBoardView {
             }
             if (result == XiangqiEngine.MoveResult.BLACK_WINS) {
                 over = true;
-                String sub = engine.isJiangMode() ? "老蒋微操对局" : engine.isModernMode() ? "现代合成作战" : engine.isEmperorMode() ? "御驾亲征对局" : "本局结束";
+                String sub = endgameIdx >= 0 ? ("残局挑战 · " + XiangqiEndgames.nameAt(endgameIdx))
+                        : engine.isJiangMode() ? "老蒋微操对局" : engine.isModernMode() ? "现代合成作战" : engine.isEmperorMode() ? "御驾亲征对局" : "本局结束";
                 finishRound(-1, "黑方获胜", sub, 1);
             }
         });

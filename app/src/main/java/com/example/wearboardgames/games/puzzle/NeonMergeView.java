@@ -6,23 +6,26 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.view.HapticFeedbackConstants;
+
+import java.util.Locale;
 import java.util.Random;
 
 /**
  * Suika-style neon physics orb merge puzzle ("霓虹合成").
- * Drag or turn the crown to position the drop, then release/tap to drop the orb.
- * Matching orbs collide and merge into higher-tier glowing orbs!
+ * Features luminous concentric glass orbs with tier numerals (1..8), merge shockwaves,
+ * next-orb preview indicator, crown aiming, and multi-slot save/restore.
  */
 public final class NeonMergeView extends BaseGameView {
     private static final int MODE = GameModes.NEON_MERGE;
     private static final int MAX_ORBS = 32;
     private static final float[] TIER_RADII = {0.048f, 0.062f, 0.078f, 0.095f, 0.114f, 0.136f, 0.160f, 0.188f};
     private static final int[] TIER_COLORS = {
-            0xFF5EC2FF, 0xFF68DB9F, 0xFFFFD54F, 0xFFFF9E64,
-            0xFFFF7A8A, 0xFFC9A6FF, 0xFF53E2D8, 0xFFFFFFFF
+            0xFF4FC3FF, 0xFF56DC94, 0xFFFFD54F, 0xFFFF964F,
+            0xFFFF647C, 0xFFC49AFF, 0xFF47E6D8, 0xFFF4F7FF
     };
 
     private final Random rng = new Random();
+    private final GameVfx vfx = new GameVfx();
     private final float[] ox = new float[MAX_ORBS], oy = new float[MAX_ORBS];
     private final float[] ovx = new float[MAX_ORBS], ovy = new float[MAX_ORBS];
     private final int[] oTier = new int[MAX_ORBS];
@@ -68,6 +71,7 @@ public final class NeonMergeView extends BaseGameView {
         lastDropAt = 0L;
         currentTier = rng.nextInt(3);
         nextTier = rng.nextInt(3);
+        vfx.clear();
         for (int i = 0; i < MAX_ORBS; i++) oAlive[i] = false;
         lastTick = now();
     }
@@ -134,12 +138,12 @@ public final class NeonMergeView extends BaseGameView {
     }
 
     private void stepPhysics() {
-        if (over || isFocusPaused()) return;
         long t = now();
         float dt = Math.min(0.032f, Math.max(0f, (t - lastTick) / 1000f));
         lastTick = t;
+        vfx.update(dt);
+        if (over || isFocusPaused()) return;
 
-        // Gravity & walls
         for (int i = 0; i < MAX_ORBS; i++) {
             if (!oAlive[i]) continue;
             ovy[i] += 1.35f * dt;
@@ -152,7 +156,11 @@ public final class NeonMergeView extends BaseGameView {
             if (oy[i] > 1f - r) { oy[i] = 1f - r; ovy[i] = -Math.abs(ovy[i]) * 0.25f; ovx[i] *= 0.92f; }
         }
 
-        // Pairwise collision & merge
+        RectF a = arena();
+        float side = Math.min(a.width(), a.height());
+        float left = a.centerX() - side / 2f;
+        float top = a.centerY() - side / 2f;
+
         for (int iter = 0; iter < 2; iter++) {
             for (int i = 0; i < MAX_ORBS; i++) {
                 if (!oAlive[i]) continue;
@@ -164,7 +172,6 @@ public final class NeonMergeView extends BaseGameView {
                     float dist2 = dx * dx + dy * dy;
                     if (dist2 < rSum * rSum) {
                         if (oTier[i] == oTier[j] && oTier[i] < TIER_RADII.length - 1) {
-                            // Merge into next tier!
                             int nextT = oTier[i] + 1;
                             ox[i] = (ox[i] + ox[j]) * 0.5f;
                             oy[i] = (oy[i] + oy[j]) * 0.5f;
@@ -174,6 +181,13 @@ public final class NeonMergeView extends BaseGameView {
                             oAlive[j] = false;
                             int gain = (nextT + 1) * 10;
                             score += gain;
+                            if (richEffectsEnabled()) {
+                                float mx = left + ox[i] * side;
+                                float my = top + oy[i] * side;
+                                int col = TIER_COLORS[nextT];
+                                vfx.burst(mx, my, col, 10, dp(22f), dp(80f), dp(1.6f), dp(3.5f), dp(60f), 0.38f);
+                                vfx.ring(mx, my, TIER_RADII[nextT] * side * 0.7f, TIER_RADII[nextT] * side * 1.65f, col, 0.28f);
+                            }
                             showScorePopup("+" + gain);
                             haptic(HapticFeedbackConstants.CONFIRM);
                             sound(nextT >= 4 ? SoundManager.CLEAR : SoundManager.SCORE);
@@ -202,7 +216,6 @@ public final class NeonMergeView extends BaseGameView {
             }
         }
 
-        // Check overflow line
         for (int i = 0; i < MAX_ORBS; i++) {
             if (!oAlive[i]) continue;
             if (oy[i] - TIER_RADII[oTier[i]] < 0.16f && Math.abs(ovy[i]) < 0.08f && now() - lastDropAt > 800L) {
@@ -216,7 +229,7 @@ public final class NeonMergeView extends BaseGameView {
     @Override
     protected void drawGame(Canvas c) {
         stepPhysics();
-        drawHeader(c, "霓虹合成", over ? "最终得分 " + score : "得分 " + score);
+        drawHeader(c, "霓虹合成", over ? "最终得分 " + score : "得分 " + score + " · 下个 Lv." + (nextTier + 1));
         RectF a = arena();
         panel(c, a);
 
@@ -224,42 +237,130 @@ public final class NeonMergeView extends BaseGameView {
         float left = a.centerX() - side / 2f;
         float top = a.centerY() - side / 2f;
 
-        // Overflow danger line
+        // Dashed danger threshold line
+        float lineY = top + side * 0.18f;
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(dp(1.2f));
-        p.setColor(Color.argb(95, 255, 118, 127));
-        float lineY = top + side * 0.18f;
-        c.drawLine(left + dp(6f), lineY, left + side - dp(6f), lineY, p);
+        p.setColor(Color.argb(120, 255, 118, 127));
+        float dash = dp(5f);
+        for (float x = left + dp(6f); x < left + side - dp(8f); x += dash * 2f) {
+            c.drawLine(x, lineY, Math.min(x + dash, left + side - dp(6f)), lineY, p);
+        }
 
         // Aiming guide & preview orb
         if (!over) {
             float ax = left + clamp(aimX, 0.08f, 0.92f) * side;
             float ay = top + side * 0.09f;
             float pr = TIER_RADII[currentTier] * side;
-            p.setColor(Color.argb(45, 255, 255, 255));
+            p.setColor(Color.argb(55, 255, 255, 255));
             c.drawLine(ax, ay + pr, ax, top + side - dp(6f), p);
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(TIER_COLORS[currentTier]);
-            c.drawCircle(ax, ay, pr, p);
+            drawNeonOrb(c, ax, ay, pr, currentTier);
         }
 
         // Active physics orbs
-        p.setStyle(Paint.Style.FILL);
         boolean anyMoving = false;
         for (int i = 0; i < MAX_ORBS; i++) {
             if (!oAlive[i]) continue;
             float r = TIER_RADII[oTier[i]] * side;
             float cx = left + ox[i] * side;
             float cy = top + oy[i] * side;
-            p.setColor(TIER_COLORS[oTier[i]]);
-            c.drawCircle(cx, cy, r, p);
-            p.setColor(Color.argb(95, 255, 255, 255));
-            c.drawCircle(cx - r * 0.28f, cy - r * 0.28f, r * 0.25f, p);
+            drawNeonOrb(c, cx, cy, r, oTier[i]);
             if (Math.abs(ovx[i]) > 0.01f || Math.abs(ovy[i]) > 0.01f) anyMoving = true;
         }
 
-        if (!over && (anyMoving || now() - lastDropAt < 1000L) && !isFocusPaused()) {
+        vfx.draw(c, p, dp(2f));
+
+        if (!over && (anyMoving || now() - lastDropAt < 1000L || vfx.isActive()) && !isFocusPaused()) {
             animateNext();
+        }
+    }
+
+    private void drawNeonOrb(Canvas c, float cx, float cy, float r, int tier) {
+        int col = TIER_COLORS[tier];
+        p.setStyle(Paint.Style.FILL);
+        // Subtle outer glow
+        if (richEffectsEnabled()) {
+            p.setColor(Color.argb(55, Color.red(col), Color.green(col), Color.blue(col)));
+            c.drawCircle(cx, cy, r * 1.14f, p);
+        }
+        // Rich shaded sphere body
+        p.setColor(GameVfx.shade(col, 0.72f));
+        c.drawCircle(cx, cy, r, p);
+        p.setColor(col);
+        c.drawCircle(cx - r * 0.06f, cy - r * 0.06f, r * 0.86f, p);
+        // Inner luminous ring
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(Math.max(1f, r * 0.10f));
+        p.setColor(Color.argb(120, 255, 255, 255));
+        c.drawCircle(cx, cy, r * 0.78f, p);
+        // Specular crescent
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb(135, 255, 255, 255));
+        c.drawCircle(cx - r * 0.28f, cy - r * 0.30f, r * 0.20f, p);
+        // Tier numeral badge
+        text(c, String.valueOf(tier + 1), cx, cy + r * 0.28f, Math.max(dp(7f), r * 0.82f),
+                0xFF0E1420, true, Paint.Align.CENTER);
+    }
+
+    @Override
+    protected void saveGame() {
+        if (over) { clearSavedGameIfMine(); return; }
+        StringBuilder sb = new StringBuilder(160);
+        sb.append(score).append('|').append(currentTier).append('|').append(nextTier).append('|');
+        boolean first = true;
+        for (int i = 0; i < MAX_ORBS; i++) {
+            if (!oAlive[i]) continue;
+            if (!first) sb.append(';');
+            first = false;
+            sb.append(oTier[i]).append(',')
+                    .append(String.format(Locale.US, "%.3f", ox[i])).append(',')
+                    .append(String.format(Locale.US, "%.3f", oy[i]));
+        }
+        GameSaveManager.save(prefs, MODE, 1, false, sb.toString());
+    }
+
+    @Override
+    protected boolean restoreGame() {
+        GameSaveManager.SaveRecord rec = GameSaveManager.load(prefs, MODE);
+        if (rec == null || rec.payload == null) return false;
+        try {
+            String[] parts = rec.payload.split("\\|", -1);
+            if (parts.length != 4) return false;
+            int sc = Integer.parseInt(parts[0]);
+            int cur = Integer.parseInt(parts[1]);
+            int nxt = Integer.parseInt(parts[2]);
+            if (cur < 0 || cur >= TIER_RADII.length || nxt < 0 || nxt >= TIER_RADII.length) return false;
+            for (int i = 0; i < MAX_ORBS; i++) oAlive[i] = false;
+            int idx = 0;
+            if (!parts[3].isEmpty()) {
+                for (String token : parts[3].split(";")) {
+                    if (idx >= MAX_ORBS) break;
+                    String[] f = token.split(",");
+                    if (f.length != 3) return false;
+                    int t = Integer.parseInt(f[0]);
+                    float x = Float.parseFloat(f[1]);
+                    float y = Float.parseFloat(f[2]);
+                    if (t < 0 || t >= TIER_RADII.length) return false;
+                    oAlive[idx] = true;
+                    oTier[idx] = t;
+                    ox[idx] = clamp(x, 0.05f, 0.95f);
+                    oy[idx] = clamp(y, 0.10f, 0.96f);
+                    ovx[idx] = 0f;
+                    ovy[idx] = 0f;
+                    idx++;
+                }
+            }
+            score = Math.max(0, sc);
+            currentTier = cur;
+            nextTier = nxt;
+            aimX = 0.5f;
+            over = false;
+            lastDropAt = 0L;
+            vfx.clear();
+            lastTick = now();
+            return true;
+        } catch (RuntimeException ignored) {
+            return false;
         }
     }
 }

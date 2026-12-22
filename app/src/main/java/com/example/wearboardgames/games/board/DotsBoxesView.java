@@ -295,13 +295,73 @@ public final class DotsBoxesView extends BaseGameView {
             }
         }
 
-        // Draw corner dots
+        // Draw corner dots with subtle glow
         p.setStyle(Paint.Style.FILL);
-        p.setColor(themeText());
         for (int r = 0; r < DOTS; r++) {
             for (int col = 0; col < DOTS; col++) {
-                c.drawCircle(b.left + pad + col * step, b.top + pad + r * step, dp(3.6f), p);
+                float dx = b.left + pad + col * step;
+                float dy = b.top + pad + r * step;
+                p.setColor(Color.argb(65, Color.red(themePrimary()), Color.green(themePrimary()), Color.blue(themePrimary())));
+                c.drawCircle(dx, dy, dp(5.4f), p);
+                p.setColor(themeText());
+                c.drawCircle(dx, dy, dp(3.6f), p);
             }
+        }
+    }
+
+    @Override
+    protected void saveGame() {
+        if (over) { clearSavedGameIfMine(); return; }
+        StringBuilder sb = new StringBuilder(64);
+        sb.append(turn).append('|').append(score1).append('|').append(score2).append('|');
+        for (int r = 0; r < DOTS; r++) {
+            for (int c = 0; c < BOXES; c++) sb.append(hEdges[r][c] ? '1' : '0');
+        }
+        sb.append('|');
+        for (int r = 0; r < BOXES; r++) {
+            for (int c = 0; c < DOTS; c++) sb.append(vEdges[r][c] ? '1' : '0');
+        }
+        sb.append('|');
+        for (int r = 0; r < BOXES; r++) {
+            for (int c = 0; c < BOXES; c++) sb.append((char) ('0' + owners[r][c]));
+        }
+        GameSaveManager.save(prefs, MODE, 1, isSinglePlayer(), sb.toString());
+    }
+
+    @Override
+    protected boolean restoreGame() {
+        GameSaveManager.SaveRecord rec = GameSaveManager.load(prefs, MODE);
+        if (rec == null || rec.payload == null) return false;
+        try {
+            String[] parts = rec.payload.split("\\|", -1);
+            if (parts.length != 6) return false;
+            if (parts[3].length() != DOTS * BOXES || parts[4].length() != BOXES * DOTS || parts[5].length() != BOXES * BOXES) {
+                return false;
+            }
+            int t = Integer.parseInt(parts[0]);
+            int s1 = Integer.parseInt(parts[1]);
+            int s2 = Integer.parseInt(parts[2]);
+            if (t != 1 && t != 2) return false;
+            int idx = 0;
+            for (int r = 0; r < DOTS; r++) {
+                for (int c = 0; c < BOXES; c++) hEdges[r][c] = parts[3].charAt(idx++) == '1';
+            }
+            idx = 0;
+            for (int r = 0; r < BOXES; r++) {
+                for (int c = 0; c < DOTS; c++) vEdges[r][c] = parts[4].charAt(idx++) == '1';
+            }
+            idx = 0;
+            for (int r = 0; r < BOXES; r++) {
+                for (int c = 0; c < BOXES; c++) owners[r][c] = parts[5].charAt(idx++) - '0';
+            }
+            turn = t;
+            score1 = s1;
+            score2 = s2;
+            over = false;
+            aiMoveAt = (isSinglePlayer() && turn == 2) ? now() + 340L : 0L;
+            return true;
+        } catch (RuntimeException ignored) {
+            return false;
         }
     }
 }

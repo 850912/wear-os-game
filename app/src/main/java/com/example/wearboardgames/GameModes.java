@@ -59,4 +59,5 @@ public final class GameModes {
     public static final int NEON_MERGE = 1018;
     public static final int TETRIS_TROLL = 1019;
     public static final int XIANGQI_TROLL = 1020;
+    public static final int SAFE_CRACKER = 1021;
 }

@@ -13,6 +13,12 @@ public final class AppSettings {
     public static final String KEY_LEFT_HANDED = "setting_left_handed";
     public static final String KEY_MOVE_CONFIRM = "setting_move_confirm";
     public static final String KEY_PERFORMANCE = "setting_performance"; // smooth | balanced | saver
+    public static final String KEY_ROTARY_SENSITIVITY = "setting_rotary_sensitivity"; // low | normal | high
+    public static final String KEY_AI_DIFFICULTY = "setting_ai_difficulty"; // easy | normal | master
+
+    public static final int AI_EASY = 0;
+    public static final int AI_NORMAL = 1;
+    public static final int AI_MASTER = 2;
 
     private AppSettings() {}
 
@@ -30,15 +36,38 @@ public final class AppSettings {
     public static boolean saver(SharedPreferences prefs) { return "saver".equals(performance(prefs)); }
     public static boolean smooth(SharedPreferences prefs) { return "smooth".equals(performance(prefs)); }
 
+    public static String rotarySensitivity(SharedPreferences prefs) {
+        return prefs.getString(KEY_ROTARY_SENSITIVITY, "normal");
+    }
+
+    /** Scales raw rotary crown delta according to watch crown detent preference. */
+    public static float rotaryScale(SharedPreferences prefs) {
+        String s = rotarySensitivity(prefs);
+        if ("low".equals(s)) return 0.65f;
+        if ("high".equals(s)) return 1.45f;
+        return 1.0f;
+    }
+
+    public static String aiDifficultyKey(SharedPreferences prefs) {
+        return prefs.getString(KEY_AI_DIFFICULTY, "normal");
+    }
+
+    public static int aiDifficulty(SharedPreferences prefs) {
+        String d = aiDifficultyKey(prefs);
+        if ("easy".equals(d)) return AI_EASY;
+        if ("master".equals(d)) return AI_MASTER;
+        return AI_NORMAL;
+    }
+
     /**
      * Delay used by continuously animated games. Smooth follows the display VSYNC; balanced
-     * intentionally reduces GPU/CPU pressure; saver is capped further for small watch batteries.
+     * intentionally reduces GPU/CPU pressure (~40 fps); saver is capped further (~25 fps).
      */
     public static long frameDelayMs(SharedPreferences prefs) {
         String mode = performance(prefs);
         if ("smooth".equals(mode)) return 0L;
         if ("saver".equals(mode)) return 40L;      // ~25 fps target
-        return 16L;                                // ~60 fps target, coalesced by the View scheduler
+        return 24L;                                // ~40 fps balanced target
     }
 
     /** Expensive decorative effects are intentionally omitted in saver mode. */

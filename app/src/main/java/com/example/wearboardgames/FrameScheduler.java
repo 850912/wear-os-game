@@ -23,7 +23,7 @@ final class FrameScheduler {
         if (due >= deadline) return;
         view.removeCallbacks(frame);
         deadline = due;
-        if (delay <= 16) view.postOnAnimation(frame);
+        if (delay <= 0) view.postOnAnimation(frame);
         else view.postOnAnimationDelayed(frame, delay);
     }
 

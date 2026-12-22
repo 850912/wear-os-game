@@ -39,7 +39,8 @@ internal fun usesLowerMetric(mode: Int): Boolean =
         mode == GameModes.NUMBER_TAP ||
         mode == GameModes.SOKOBAN ||
         mode == GameModes.COLOR_CODE ||
-        mode == GameModes.SCHULTE_GRID
+        mode == GameModes.SCHULTE_GRID ||
+        mode == GameModes.QUICK_DRAW
 
 internal fun readBestMetric(prefs: SharedPreferences, mode: Int): Int =
     prefs.getInt(if (usesLowerMetric(mode)) "stat_low_$mode" else "stat_best_$mode", 0)
@@ -47,15 +48,22 @@ internal fun readBestMetric(prefs: SharedPreferences, mode: Int): Int =
 internal fun formatBestMetric(mode: Int, best: Int): String {
     if (best <= 0) return "—"
     return when (mode) {
+        GameModes.QUICK_DRAW -> "$best ms"
         GameModes.NUMBER_TAP -> String.format(Locale.US, "%.1f 秒", best / 1000f)
         GameModes.SCHULTE_GRID -> String.format(Locale.US, "%.2f 秒", best / 1000f)
         GameModes.SLIDE_PUZZLE, GameModes.LIGHTS_OUT, GameModes.MAZE, GameModes.SOKOBAN -> "$best 步"
         GameModes.MEMORY_MATCH, GameModes.COLOR_CODE -> "$best 次"
         GameModes.SIMON -> "$best 轮"
-        GameModes.ORBIT_RUNNER, GameModes.PULSE_RING, GameModes.DIAL_DEFEND, GameModes.CLOCK_DEFENSE, GameModes.POP_STAR, GameModes.SPACE_SHOOTER, GameModes.STAR_CATCHER, GameModes.MATCH_3, GameModes.FRUIT_SLICE, GameModes.GOLD_MINER, GameModes.NEON_MERGE, GameModes.TETRIS_TROLL -> "$best 分"
-        GameModes.STROOP_COLOR -> "$best 题"
-        GameModes.NONOGRAM -> "第 $best 关"
+        GameModes.STACK_TOWER -> "$best 层"
+        GameModes.NONOGRAM, GameModes.SAFE_CRACKER -> "第 $best 关"
         GameModes.KNIFE_HIT -> "$best 刀"
+        GameModes.STROOP_COLOR -> "$best 题"
+        GameModes.GAME_2048, GameModes.BRICK_BREAKER, GameModes.BOUNCE, PinballView.MODE,
+        GameModes.RUNNER, GameModes.DODGER, GameModes.WHACK_MOLE,
+        GameModes.ORBIT_RUNNER, GameModes.PULSE_RING, GameModes.DIAL_DEFEND,
+        GameModes.CLOCK_DEFENSE, GameModes.POP_STAR, GameModes.SPACE_SHOOTER,
+        GameModes.STAR_CATCHER, GameModes.MATCH_3, GameModes.FRUIT_SLICE,
+        GameModes.GOLD_MINER, GameModes.NEON_MERGE, GameModes.TETRIS_TROLL -> "$best 分"
         else -> best.toString()
     }
 }
@@ -187,4 +195,30 @@ internal fun pushRecent(prefs: SharedPreferences, mode: Int) {
     values.remove(mode)
     values.add(0, mode)
     prefs.edit().putString("recent_modes", values.take(8).joinToString(",")).apply()
+}
+
+internal fun clearAllSaves(prefs: SharedPreferences) {
+    val editor = prefs.edit()
+    prefs.all.keys.forEach { key ->
+        if (key == "has_save" ||
+            key == "last_mode" ||
+            key.startsWith("save_")
+        ) {
+            editor.remove(key)
+        }
+    }
+    editor.commit()
+}
+
+internal fun resetAllStats(prefs: SharedPreferences) {
+    val editor = prefs.edit()
+    prefs.all.keys.forEach { key ->
+        if (key.startsWith("stat_") ||
+            key.startsWith("daily_") ||
+            key.startsWith("xq_endgame_")
+        ) {
+            editor.remove(key)
+        }
+    }
+    editor.commit()
 }
