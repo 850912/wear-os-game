@@ -51,20 +51,42 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME"
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
 
+      - name: Prepare signing keystore
+        shell: bash
+        env:
+          WBG_KEYSTORE_BASE64: ${{ secrets.WBG_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -n "${WBG_KEYSTORE_BASE64}" ]; then
+            KS_PATH="${RUNNER_TEMP}/wbg-signing.keystore"
+            printf '%s' "${WBG_KEYSTORE_BASE64}" | base64 --decode > "${KS_PATH}"
+            echo "WBG_KEYSTORE_PATH=${KS_PATH}" >> "$GITHUB_ENV"
+            echo "Configured persistent signing keystore for CI build."
+          else
+            echo "No WBG_KEYSTORE_BASE64 secret configured; falling back to default debug keystore."
+          fi
+
       - name: Test, lint and build APKs
+        env:
+          WBG_KEYSTORE_PASSWORD: ${{ secrets.WBG_KEYSTORE_PASSWORD }}
+          WBG_KEY_ALIAS: ${{ secrets.WBG_KEY_ALIAS }}
+          WBG_KEY_PASSWORD: ${{ secrets.WBG_KEY_PASSWORD }}
         run: gradle :app:testDebugUnitTest :app:lintRelease :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
 
-      - name: Verify optimized Release size
+      - name: Verify optimized Release size and signature
         shell: bash
         run: |
           set -euo pipefail
           APK=app/build/outputs/apk/release/app-release.apk
           BYTES=$(stat -c%s "$APK")
           MIB=$(awk "BEGIN { printf \"%.2f\", $BYTES / 1048576 }")
+          APKSIGNER="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}/build-tools/36.0.0/apksigner"
+          SHA256=$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/SHA-256 digest/ {print $2; exit}')
           echo "### Release APK" >> "$GITHUB_STEP_SUMMARY"
           echo "- Size: **${MIB} MiB** (${BYTES} bytes)" >> "$GITHUB_STEP_SUMMARY"
           echo "- R8 minification: enabled" >> "$GITHUB_STEP_SUMMARY"
           echo "- Resource shrinking: enabled" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Signing SHA-256: \`${SHA256}\`" >> "$GITHUB_STEP_SUMMARY"
           test "$BYTES" -le 6291456 || { echo "Release APK exceeds the 6 MiB budget"; exit 1; }
 
       - name: Upload Debug APK

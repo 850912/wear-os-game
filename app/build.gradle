@@ -15,11 +15,16 @@ cnWearOverlay {
 }
 
 android {
-    def releaseKeystore = System.getenv('WBG_KEYSTORE_PATH')
-    def releaseStorePassword = System.getenv('WBG_KEYSTORE_PASSWORD')
-    def releaseKeyAlias = System.getenv('WBG_KEY_ALIAS')
-    def releaseKeyPassword = System.getenv('WBG_KEY_PASSWORD')
-    def hasReleaseSigning = releaseKeystore && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
+    def localSigningProps = new Properties()
+    def localSigningFile = new File(System.getProperty('user.home'), '.wbg-signing/signing.properties')
+    if (localSigningFile.isFile()) {
+        localSigningFile.withInputStream { localSigningProps.load(it) }
+    }
+    def releaseKeystore = System.getenv('WBG_KEYSTORE_PATH') ?: localSigningProps.getProperty('storeFile')
+    def releaseStorePassword = System.getenv('WBG_KEYSTORE_PASSWORD') ?: localSigningProps.getProperty('storePassword')
+    def releaseKeyAlias = System.getenv('WBG_KEY_ALIAS') ?: localSigningProps.getProperty('keyAlias')
+    def releaseKeyPassword = System.getenv('WBG_KEY_PASSWORD') ?: localSigningProps.getProperty('keyPassword')
+    def hasReleaseSigning = releaseKeystore && file(releaseKeystore).isFile() && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
 
     signingConfigs {
         releaseUpload {
@@ -56,11 +61,13 @@ android {
 
     buildTypes {
         debug {
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.releaseUpload
+            }
             minifyEnabled false
         }
         release {
-            // CI/local sideload builds fall back to the debug key. For store publishing,
-            // provide WBG_KEYSTORE_PATH / WBG_KEYSTORE_PASSWORD / WBG_KEY_ALIAS / WBG_KEY_PASSWORD.
+            // Uses WBG_KEYSTORE_* env vars (GitHub Actions Secrets) or local ~/.wbg-signing/signing.properties.
             signingConfig hasReleaseSigning ? signingConfigs.releaseUpload : signingConfigs.debug
             minifyEnabled true
             shrinkResources true
