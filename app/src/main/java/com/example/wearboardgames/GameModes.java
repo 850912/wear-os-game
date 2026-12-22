@@ -40,4 +40,23 @@ public final class GameModes {
     public static final int ORBIT_TAP = 39;
     public static final int RING_TIMING = 40;
     public static final int CHESS = 1001;
+    public static final int ORBIT_RUNNER = 1002;
+    public static final int PULSE_RING = 1003;
+    public static final int DIAL_DEFEND = 1004;
+    public static final int COLOR_CODE = 1005;
+    public static final int CLOCK_DEFENSE = 1006;
+    public static final int KNIFE_HIT = 1007;
+    public static final int POP_STAR = 1008;
+    public static final int SCHULTE_GRID = 1009;
+    public static final int DOTS_BOXES = 1010;
+    public static final int SPACE_SHOOTER = 1011;
+    public static final int STROOP_COLOR = 1012;
+    public static final int NONOGRAM = 1013;
+    public static final int STAR_CATCHER = 1014;
+    public static final int MATCH_3 = 1015;
+    public static final int FRUIT_SLICE = 1016;
+    public static final int GOLD_MINER = 1017;
+    public static final int NEON_MERGE = 1018;
+    public static final int TETRIS_TROLL = 1019;
+    public static final int XIANGQI_TROLL = 1020;
 }

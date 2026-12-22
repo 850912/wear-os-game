@@ -5,26 +5,56 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
-/** Native 2048 rules. Direction: 0 up, 1 right, 2 down, 3 left. */
+/** Native 2048 rules supporting 3x3, 4x4, 5x5, and 6x6 boards. Direction: 0 up, 1 right, 2 down, 3 left. */
 public final class Game2048Engine {
     public static final int SIZE = 4;
+    public static final int MIN_SIZE = 3;
+    public static final int MAX_SIZE = 6;
 
-    private final int[][] board = new int[SIZE][SIZE];
+    private int gridSize;
+    private int[][] board;
     private final Random random;
     private int score;
 
     public Game2048Engine() {
-        this(new Random());
+        this(SIZE, new Random());
+    }
+
+    public Game2048Engine(int gridSize) {
+        this(gridSize, new Random());
     }
 
     Game2048Engine(Random random) {
+        this(SIZE, random);
+    }
+
+    Game2048Engine(int gridSize, Random random) {
+        this.gridSize = clampSize(gridSize);
+        this.board = new int[this.gridSize][this.gridSize];
         this.random = random;
         reset();
     }
 
+    private static int clampSize(int s) {
+        return Math.max(MIN_SIZE, Math.min(MAX_SIZE, s));
+    }
+
+    public int getSize() {
+        return gridSize;
+    }
+
+    public void setSize(int newSize) {
+        int clamped = clampSize(newSize);
+        if (clamped != gridSize) {
+            gridSize = clamped;
+            board = new int[gridSize][gridSize];
+        }
+        reset();
+    }
+
     public void reset() {
-        for (int y = 0; y < SIZE; y++) {
-            for (int x = 0; x < SIZE; x++) board[y][x] = 0;
+        for (int y = 0; y < gridSize; y++) {
+            for (int x = 0; x < gridSize; x++) board[y][x] = 0;
         }
         score = 0;
         addRandomTile();
@@ -41,28 +71,48 @@ public final class Game2048Engine {
 
     public String serialize() {
         StringBuilder sb = new StringBuilder();
+        if (gridSize != SIZE) {
+            sb.append('S').append(gridSize).append(',');
+        }
         sb.append(score);
-        for (int y=0;y<SIZE;y++) for (int x=0;x<SIZE;x++) sb.append(',').append(board[y][x]);
+        for (int y = 0; y < gridSize; y++) {
+            for (int x = 0; x < gridSize; x++) sb.append(',').append(board[y][x]);
+        }
         return sb.toString();
     }
 
     public boolean restore(String state) {
-        if (state == null || state.length() == 0) return false;
+        if (state == null || state.isEmpty()) return false;
         String[] parts = state.split(",");
-        if (parts.length != 17) return false;
-        try {
-            int parsedScore = Integer.parseInt(parts[0]);
-            if (parsedScore < 0) return false;
-            int[][] parsed = new int[SIZE][SIZE];
-            for (int i=0;i<16;i++) {
-                int value = Integer.parseInt(parts[i+1]);
-                if (!isValidTile(value)) return false;
-                parsed[i/4][i%4] = value;
+        int targetSize = SIZE;
+        int offset = 0;
+        if (parts[0].startsWith("S")) {
+            try {
+                targetSize = Integer.parseInt(parts[0].substring(1));
+            } catch (NumberFormatException e) {
+                return false;
             }
+            if (targetSize < MIN_SIZE || targetSize > MAX_SIZE) return false;
+            offset = 1;
+        }
+        int cells = targetSize * targetSize;
+        if (parts.length != offset + 1 + cells) return false;
+        try {
+            int parsedScore = Integer.parseInt(parts[offset]);
+            if (parsedScore < 0) return false;
+            int[][] parsed = new int[targetSize][targetSize];
+            for (int i = 0; i < cells; i++) {
+                int value = Integer.parseInt(parts[offset + 1 + i]);
+                if (!isValidTile(value)) return false;
+                parsed[i / targetSize][i % targetSize] = value;
+            }
+            gridSize = targetSize;
+            board = parsed;
             score = parsedScore;
-            for (int y=0;y<SIZE;y++) System.arraycopy(parsed[y], 0, board[y], 0, SIZE);
             return true;
-        } catch (NumberFormatException e) { return false; }
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     private static boolean isValidTile(int value) {
@@ -70,17 +120,17 @@ public final class Game2048Engine {
     }
 
     public MoveFrame move(int direction) {
-        if (direction < 0 || direction > 3) return MoveFrame.unchanged();
+        if (direction < 0 || direction > 3) return MoveFrame.unchanged(gridSize);
 
         int[][] before = copyBoard();
-        int[][] next = new int[SIZE][SIZE];
+        int[][] next = new int[gridSize][gridSize];
         List<TileMotion> motions = new ArrayList<>();
-        boolean[][] merged = new boolean[SIZE][SIZE];
+        boolean[][] merged = new boolean[gridSize][gridSize];
         int scoreGain = 0;
 
-        for (int line = 0; line < SIZE; line++) {
-            List<Entry> entries = new ArrayList<>(SIZE);
-            for (int pos = 0; pos < SIZE; pos++) {
+        for (int line = 0; line < gridSize; line++) {
+            List<Entry> entries = new ArrayList<>(gridSize);
+            for (int pos = 0; pos < gridSize; pos++) {
                 int[] xy = map(line, pos, direction);
                 int value = before[xy[1]][xy[0]];
                 if (value != 0) entries.add(new Entry(xy[0], xy[1], value));
@@ -107,10 +157,10 @@ public final class Game2048Engine {
         }
 
         boolean changed = !same(before, next);
-        if (!changed) return MoveFrame.unchanged();
+        if (!changed) return MoveFrame.unchanged(gridSize);
 
-        for (int y = 0; y < SIZE; y++) {
-            System.arraycopy(next[y], 0, board[y], 0, SIZE);
+        for (int y = 0; y < gridSize; y++) {
+            System.arraycopy(next[y], 0, board[y], 0, gridSize);
         }
         score += scoreGain;
         Spawn spawn = addRandomTile();
@@ -118,34 +168,34 @@ public final class Game2048Engine {
     }
 
     public boolean canMove() {
-        for (int y = 0; y < SIZE; y++) {
-            for (int x = 0; x < SIZE; x++) {
+        for (int y = 0; y < gridSize; y++) {
+            for (int x = 0; x < gridSize; x++) {
                 int v = board[y][x];
                 if (v == 0) return true;
-                if (x + 1 < SIZE && board[y][x + 1] == v) return true;
-                if (y + 1 < SIZE && board[y + 1][x] == v) return true;
+                if (x + 1 < gridSize && board[y][x + 1] == v) return true;
+                if (y + 1 < gridSize && board[y + 1][x] == v) return true;
             }
         }
         return false;
     }
 
     public boolean hasReached2048() {
-        for (int y = 0; y < SIZE; y++) {
-            for (int x = 0; x < SIZE; x++) if (board[y][x] >= 2048) return true;
+        for (int y = 0; y < gridSize; y++) {
+            for (int x = 0; x < gridSize; x++) if (board[y][x] >= 2048) return true;
         }
         return false;
     }
 
     int[][] copyBoard() {
-        int[][] out = new int[SIZE][SIZE];
-        for (int y = 0; y < SIZE; y++) System.arraycopy(board[y], 0, out[y], 0, SIZE);
+        int[][] out = new int[gridSize][gridSize];
+        for (int y = 0; y < gridSize; y++) System.arraycopy(board[y], 0, out[y], 0, gridSize);
         return out;
     }
 
     private Spawn addRandomTile() {
         List<int[]> empty = new ArrayList<>();
-        for (int y = 0; y < SIZE; y++) {
-            for (int x = 0; x < SIZE; x++) if (board[y][x] == 0) empty.add(new int[]{x, y});
+        for (int y = 0; y < gridSize; y++) {
+            for (int x = 0; x < gridSize; x++) if (board[y][x] == 0) empty.add(new int[]{x, y});
         }
         if (empty.isEmpty()) return null;
         int[] spot = empty.get(random.nextInt(empty.size()));
@@ -156,16 +206,16 @@ public final class Game2048Engine {
 
     private int[] map(int line, int pos, int direction) {
         switch (direction) {
-            case 0: return new int[]{line, pos};          // up
-            case 1: return new int[]{SIZE - 1 - pos, line}; // right
-            case 2: return new int[]{line, SIZE - 1 - pos}; // down
-            default:return new int[]{pos, line};          // left
+            case 0: return new int[]{line, pos};               // up
+            case 1: return new int[]{gridSize - 1 - pos, line}; // right
+            case 2: return new int[]{line, gridSize - 1 - pos}; // down
+            default: return new int[]{pos, line};              // left
         }
     }
 
-    private static boolean same(int[][] a, int[][] b) {
-        for (int y = 0; y < SIZE; y++) {
-            for (int x = 0; x < SIZE; x++) if (a[y][x] != b[y][x]) return false;
+    private boolean same(int[][] a, int[][] b) {
+        for (int y = 0; y < gridSize; y++) {
+            for (int x = 0; x < gridSize; x++) if (a[y][x] != b[y][x]) return false;
         }
         return true;
     }
@@ -210,8 +260,8 @@ public final class Game2048Engine {
             this.gameOver = gameOver;
         }
 
-        static MoveFrame unchanged() {
-            return new MoveFrame(false, 0, Collections.emptyList(), new boolean[SIZE][SIZE], null, false);
+        static MoveFrame unchanged(int size) {
+            return new MoveFrame(false, 0, Collections.emptyList(), new boolean[size][size], null, false);
         }
     }
 }

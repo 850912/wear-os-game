@@ -6,11 +6,13 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.view.HapticFeedbackConstants;
+import java.util.ArrayDeque;
 
 /** 15x15 Gomoku View + pure engine, with optional tap-twice placement confirmation. */
 public final class GomokuView extends ZoomBoardView {
     private static final int MODE = GameModes.GOMOKU;
     private final GomokuEngine engine = new GomokuEngine();
+    private final ArrayDeque<String> undoStack = new ArrayDeque<>();
     private int pendingX = -1, pendingY = -1;
     private final RectF wood = new RectF();
 
@@ -22,6 +24,7 @@ public final class GomokuView extends ZoomBoardView {
     @Override protected void resetGame() {
         cancelAi(); viewport.reset();
         engine.reset();
+        undoStack.clear();
         clearPreview();
     }
 
@@ -65,7 +68,7 @@ public final class GomokuView extends ZoomBoardView {
             drawStone(c, left + pendingX * cell, top + pendingY * cell, cell, who, 135);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(dp(1.8f));
-            p.setColor(PRIMARY);
+            p.setColor(themePrimary());
             c.drawCircle(left + pendingX * cell, top + pendingY * cell, cell * .48f, p);
             p.setStyle(Paint.Style.FILL);
         }
@@ -82,6 +85,17 @@ public final class GomokuView extends ZoomBoardView {
             c.drawCircle(cx - cell * .10f, cy - cell * .11f, cell * .12f, p);
         }
         p.setAlpha(255);
+    }
+
+    @Override protected String primaryActionLabel() { return (engine.winner() == 0 && !undoStack.isEmpty()) ? "悔棋 (" + undoStack.size() + ")" : null; }
+    @Override protected void onPrimaryAction() {
+        if (engine.winner() != 0 || undoStack.isEmpty()) return;
+        cancelAi();
+        String prev = undoStack.pop();
+        if (engine.restore(prev)) {
+            pendingX = pendingY = -1;
+            haptic(HapticFeedbackConstants.CONFIRM); sound(SoundManager.CLICK); showScorePopup("已悔棋");
+        }
     }
 
     @Override protected void onGameTap(float x, float y) {
@@ -102,7 +116,10 @@ public final class GomokuView extends ZoomBoardView {
         }
 
         clearPreview();
+        String beforeMove = engine.serialize();
         if (!engine.place(gx, gy)) return;
+        undoStack.push(beforeMove);
+        while (undoStack.size() > 40) undoStack.removeLast();
         haptic(HapticFeedbackConstants.CONFIRM);
         check();
         startAi();

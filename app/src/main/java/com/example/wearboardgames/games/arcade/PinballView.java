@@ -21,6 +21,9 @@ public final class PinballView extends BaseGameView {
     public static boolean supportsMode(int mode) { return mode == MODE; }
     @Override protected boolean supportsGameMode(int candidate) { return supportsMode(candidate); }
     @Override protected int gameMode() { return MODE; }
+    @Override public boolean keepsScreenOn() { return true; }
+    @Override protected boolean supportsFocusAutoPause() { return !over; }
+    @Override protected void onGameResume() { lastTick = now(); }
 
     @Override protected void resetGame() {
         score = 0; balls = 3; over = false;
@@ -38,31 +41,31 @@ public final class PinballView extends BaseGameView {
         drawHeader(canvas, "迷你弹珠台", "得分 " + score + " · 剩余 " + balls + " 球");
         panel(canvas, r);
 
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp(3)); p.setColor(MUTED);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp(3)); p.setColor(themeMuted());
         drawRect.set(r.left + dp(5), r.top + dp(5), r.right - dp(5), r.bottom - dp(5)); canvas.drawRoundRect(drawRect, dp(18), dp(18), p);
         p.setStyle(Paint.Style.FILL);
         for (int i = 0; i < bumperX.length; i++) {
             float bx = r.left + bumperX[i] * r.width(), by = r.top + bumperY[i] * r.height();
-            p.setColor(i == 2 ? SECONDARY : PRIMARY); canvas.drawCircle(bx, by, s() * .042f, p);
-            p.setColor(SURFACE); canvas.drawCircle(bx, by, s() * .020f, p);
+            p.setColor(i == 2 ? themeSecondary() : themePrimary()); canvas.drawCircle(bx, by, s() * .042f, p);
+            p.setColor(themeSurface()); canvas.drawCircle(bx, by, s() * .020f, p);
         }
 
         long t = now();
         float fy = r.top + r.height() * .84f;
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(s() * .030f);
-        p.setColor(t < leftFlipUntil ? GOOD : TEXT);
+        p.setColor(t < leftFlipUntil ? GOOD : themeText());
         canvas.drawLine(r.left + r.width() * .25f, fy, r.left + r.width() * .46f, fy - (t < leftFlipUntil ? r.height() * .09f : 0), p);
-        p.setColor(t < rightFlipUntil ? GOOD : TEXT);
+        p.setColor(t < rightFlipUntil ? GOOD : themeText());
         canvas.drawLine(r.right - r.width() * .25f, fy, r.right - r.width() * .46f, fy - (t < rightFlipUntil ? r.height() * .09f : 0), p);
         p.setStyle(Paint.Style.FILL);
 
-        p.setColor(TEXT); canvas.drawCircle(r.left + x * r.width(), r.top + y * r.height(), s() * .022f, p);
-        text(canvas, "左半屏 / 右半屏控制挡板", r.centerX(), r.bottom - r.height() * .025f, s() * .020f, MUTED, false, Paint.Align.CENTER);
-        if (!over) animateNext();
+        p.setColor(themeText()); canvas.drawCircle(r.left + x * r.width(), r.top + y * r.height(), s() * .022f, p);
+        text(canvas, "左右半屏或旋表冠控挡板", r.centerX(), r.bottom - r.height() * .025f, s() * .020f, themeMuted(), false, Paint.Align.CENTER);
+        if (!over && !isFocusPaused()) animateNext();
     }
 
     private void update() {
-        if (over) return;
+        if (over || isFocusPaused()) return;
         long t = now();
         float dt = Math.min(.035f, Math.max(0f, (t - lastTick) / 1000f));
         lastTick = t;
@@ -101,6 +104,12 @@ public final class PinballView extends BaseGameView {
 
     @Override protected void onGameTouchDown(float tx, float ty) { flip(tx); }
     @Override protected void onGameTap(float tx, float ty) { flip(tx); }
+    @Override protected boolean onGameRotary(float delta) {
+        if (over) return false;
+        long until = now() + 170;
+        if (delta < 0f) leftFlipUntil = until; else rightFlipUntil = until;
+        return true;
+    }
     private void flip(float tx) {
         long until = now() + 170;
         if (tx < getWidth() / 2f) leftFlipUntil = until; else rightFlipUntil = until;

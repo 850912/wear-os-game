@@ -8,18 +8,25 @@ internal data class GameDef(
     val icon: String,
     val modeChoice: Boolean = false,
     val persistable: Boolean = false,
+    val isNew: Boolean = false,
 )
 
 internal val games = listOf(
-    GameDef(GameModes.XIANGQI, "中国象棋", "AI / 双人对弈", "棋盘对战", "象", modeChoice = true, persistable = true),
+    GameDef(GameModes.XIANGQI, "中国象棋", "经典 / 亲征 / 现代 / 老蒋", "棋盘对战", "象", modeChoice = true, persistable = true),
     GameDef(GameModes.CHESS, "国际象棋", "完整规则 · AI / 双人", "棋盘对战", "♞", modeChoice = true, persistable = true),
     GameDef(GameModes.GOMOKU, "五子棋", "强化 AI / 双人 · 五连获胜", "棋盘对战", "●", modeChoice = true, persistable = true),
     GameDef(GameModes.TICTACTOE, "井字棋", "不可输 AI / 双人", "棋盘对战", "×○", modeChoice = true, persistable = true),
     GameDef(GameModes.CONNECT4, "四子棋", "强化 AI / 双人 · 四连珠", "棋盘对战", "④", modeChoice = true, persistable = true),
     GameDef(GameModes.REVERSI, "黑白棋", "6×6 · AI / 双人", "棋盘对战", "◐", modeChoice = true, persistable = true),
     GameDef(GameModes.NIM, "Nim 取石", "最佳策略 AI / 双人", "棋盘对战", "◆", modeChoice = true, persistable = true),
+    GameDef(GameModes.DOTS_BOXES, "点格棋", "连线占格 · 智能 AI / 双人", "棋盘对战", "⊞", modeChoice = true, isNew = true),
 
-    GameDef(GameModes.GAME_2048, "2048", "经典滑动 · 自动存档", "益智解谜", "2048", persistable = true),
+    GameDef(GameModes.GAME_2048, "2048", "3×3~6×6 棋盘 · 多槽存档", "益智解谜", "2048", persistable = true),
+    GameDef(GameModes.COLOR_CODE, "色彩破译", "6 色密码 · 6 步逻辑推理", "益智解谜", "◎", isNew = true),
+    GameDef(GameModes.POP_STAR, "同色消除", "6×6 连锁爆破 · 越高连消越高分", "益智解谜", "❖", isNew = true),
+    GameDef(GameModes.NONOGRAM, "数织绘谜", "5×5 逻辑绘图 · 8 款像素图案", "益智解谜", "▦", isNew = true),
+    GameDef(GameModes.MATCH_3, "宝石三消", "6×6 交换连消 · 25 步高分", "益智解谜", "◆", isNew = true),
+    GameDef(GameModes.NEON_MERGE, "霓虹合成", "物理落球 · 同色碰撞进化", "益智解谜", "●", isNew = true),
     GameDef(GameModes.SLIDE_PUZZLE, "数字华容道", "3×3 拼图 · 自动存档", "益智解谜", "▦", persistable = true),
     GameDef(GameModes.LIGHTS_OUT, "熄灯解谜", "4×4 灯阵 · 自动存档", "益智解谜", "✦", persistable = true),
     GameDef(GameModes.MINI_MINES, "迷你扫雷", "5×5 · 首击安全", "益智解谜", "✹", persistable = true),
@@ -28,7 +35,14 @@ internal val games = listOf(
     GameDef(GameModes.SUDOKU, "数独", "4×4 唯一解 · 可修改", "益智解谜", "#", persistable = true),
     GameDef(GameModes.SOKOBAN, "推箱子", "多关卡 · 自动存档", "益智解谜", "□", persistable = true),
 
-    GameDef(GameModes.BLOCK_DROP, "俄罗斯方块", "独立渲染 · 平滑下落 · 柔和提速", "街机经典", "▤", persistable = true),
+    GameDef(GameModes.ORBIT_RUNNER, "星环跃迁", "圆屏双轨 · 轻点切轨集星", "街机经典", "◌", isNew = true),
+    GameDef(GameModes.DIAL_DEFEND, "表盘破砖", "360° 环形挡板 · 表冠直控", "街机经典", "◔", isNew = true),
+    GameDef(GameModes.CLOCK_DEFENSE, "表盘防卫", "360° 雷达点射 · 守护核心", "街机经典", "⌖", isNew = true),
+    GameDef(GameModes.SPACE_SHOOTER, "战机突围", "自动连发 · 表冠拖动躲弹幕", "街机经典", "▲", isNew = true),
+    GameDef(GameModes.STAR_CATCHER, "星雨捕手", "表冠接星 · 收集宝石躲陨石", "街机经典", "★", isNew = true),
+    GameDef(GameModes.FRUIT_SLICE, "极速切果", "划屏连斩 · 避开红色炸弹", "街机经典", "◐", isNew = true),
+    GameDef(GameModes.GOLD_MINER, "黄金矿工", "摇摆抓钩 · 限时淘金钻", "街机经典", "⚓", isNew = true),
+    GameDef(GameModes.BLOCK_DROP, "俄罗斯方块", "经典 / 恶搞自选方块 · 多槽存档", "街机经典", "▤", modeChoice = true, persistable = true),
     GameDef(GameModes.SNAKE, "贪吃蛇", "平滑滑行 · 滑动转向", "街机经典", "〰"),
     GameDef(GameModes.FLAPPY, "跳跃小鸟", "缓和重力 · 更大间隙", "街机经典", "▲", persistable = true),
     GameDef(GameModes.PONG, "腕上乒乓", "AI / 双人同屏", "街机经典", "↔", modeChoice = true),
@@ -39,16 +53,19 @@ internal val games = listOf(
     GameDef(GameModes.DODGER, "三道闪避", "左右切道 · 躲开障碍", "街机经典", "↔"),
     GameDef(GameModes.STACK_TOWER, "叠塔", "移动后点击 · 登上 10 层", "街机经典", "▥"),
 
+    GameDef(GameModes.PULSE_RING, "节奏光环", "表盘指针节拍 · 精准连击", "轻松挑战", "◈", isNew = true),
+    GameDef(GameModes.KNIFE_HIT, "极速飞刀", "见缝插针 · 旋转靶盘闯关", "轻松挑战", "↑", isNew = true),
+    GameDef(GameModes.SCHULTE_GRID, "舒尔特方格", "4×4 极速顺序点选 · 专注力训练", "轻松挑战", "16", isNew = true),
+    GameDef(GameModes.STROOP_COLOR, "颜色反应", "斯特鲁普效应 · 限时辨色连击", "轻松挑战", "◉", isNew = true),
     GameDef(GameModes.SIMON, "记忆闪烁", "记住颜色 · 连续挑战", "轻松挑战", "✣"),
     GameDef(GameModes.WHACK_MOLE, "打地鼠", "30 秒短局 · 连击加分", "轻松挑战", "●"),
     GameDef(GameModes.BLACKJACK, "21 点", "简化规则 · 对战庄家", "轻松挑战", "21", persistable = true),
     GameDef(GameModes.QUICK_DRAW, "极速反应", "等提示变绿再点", "轻松挑战", "⚡"),
-
 )
 
 internal val categories = listOf(
     "棋盘对战" to "策略、AI 与双人对弈",
     "益智解谜" to "短时思考、自动存档与脑力题",
-    "街机经典" to "动作、触控与 VSYNC 动画",
+    "街机经典" to "圆屏原生动作、表冠与 VSYNC 动画",
     "轻松挑战" to "十几秒到两分钟的短局",
 )

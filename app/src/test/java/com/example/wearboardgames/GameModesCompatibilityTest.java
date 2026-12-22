@@ -22,5 +22,24 @@ public class GameModesCompatibilityTest {
 
     @Test public void newChessIdDoesNotReuseRemovedGameIds() {
         assertEquals(1001, GameModes.CHESS);
+        assertEquals(1002, GameModes.ORBIT_RUNNER);
+        assertEquals(1003, GameModes.PULSE_RING);
+        assertEquals(1004, GameModes.DIAL_DEFEND);
+        assertEquals(1005, GameModes.COLOR_CODE);
+        assertEquals(1006, GameModes.CLOCK_DEFENSE);
+        assertEquals(1007, GameModes.KNIFE_HIT);
+        assertEquals(1008, GameModes.POP_STAR);
+        assertEquals(1009, GameModes.SCHULTE_GRID);
+        assertEquals(1010, GameModes.DOTS_BOXES);
+        assertEquals(1011, GameModes.SPACE_SHOOTER);
+        assertEquals(1012, GameModes.STROOP_COLOR);
+        assertEquals(1013, GameModes.NONOGRAM);
+        assertEquals(1014, GameModes.STAR_CATCHER);
+        assertEquals(1015, GameModes.MATCH_3);
+        assertEquals(1016, GameModes.FRUIT_SLICE);
+        assertEquals(1017, GameModes.GOLD_MINER);
+        assertEquals(1018, GameModes.NEON_MERGE);
+        assertEquals(1019, GameModes.TETRIS_TROLL);
+        assertEquals(1020, GameModes.XIANGQI_TROLL);
     }
 }

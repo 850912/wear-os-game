@@ -14,7 +14,7 @@ import java.util.Random;
 public final class SimonView extends BaseGameView {
     private static final int MODE=GameModes.SIMON;private final List<Integer> seq=new ArrayList<>();private final Random random=new Random();private final RectF drawRect=new RectF();private int input,flash=-1,round;private long phaseStart,flashUntil;private boolean showing,over;private boolean nextRoundPending;
     private static final int[] COLORS={0xff5bc67e,0xffdf6064,0xff5590e6,0xffe8be4b};
-    public SimonView(Context c){super(c);}public static boolean supportsMode(int m){return m==MODE;}@Override protected int gameMode(){return MODE;}private RectF board(){return gamePanel(roundScreen?.16f:.12f);}
+    public SimonView(Context c){super(c);}public static boolean supportsMode(int m){return m==MODE;}@Override protected int gameMode(){return MODE;}@Override public boolean keepsScreenOn(){return true;}private RectF board(){return gamePanel(roundScreen?.16f:.12f);}
     @Override protected void resetGame(){seq.clear();input=0;round=0;flash=-1;over=false;showing=true;nextRoundPending=false;addRound();}
     private void addRound(){seq.add(random.nextInt(4));round=seq.size();input=0;showing=true;phaseStart=now()+450;invalidateSoon(450);}
     private int showIndex(){if(!showing)return -1;long elapsed=now()-phaseStart;if(elapsed<0)return -1;int slot=(int)(elapsed/620);if(slot>=seq.size()){showing=false;return -1;}long within=elapsed%620;return within<360?seq.get(slot):-1;}

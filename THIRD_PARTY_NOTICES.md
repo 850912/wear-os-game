@@ -1,11 +1,28 @@
 # Third-party notices
 
+## CN Wear Overlay
+
+Wear OS compatibility layer for Chinese smartwatch devices (Xiaomi, OPPO, HUAWEI): provides Wear Compose rotary haptics fallback, stubs missing Google Wear SDK classes (`WearHapticFeedbackConstants`, `AmbientComponentState`) to prevent `ClassNotFoundException` / `NoClassDefFoundError` crashes, and guards `dynamic_color_theme_enabled` `SecurityException`.
+
+- Project: CN Wear Overlay (`cc.star0.wear.lib:cnwearoverlay` 1.3.1)
+- Author: Star-ZER0
+- Source: https://github.com/Star-ZER0/cnwearoverlay
+- License: Apache License 2.0 (with LLVM Exceptions), https://www.apache.org/licenses/LICENSE-2.0
+
 ## chesslib
 
-International chess rules use chesslib 1.3.4 by Ben-Hur Carlos Vieira Langoni Junior.
-Source: https://github.com/bhlangonijr/chesslib
-License: Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
-The dependency includes its upstream license and notices. No upstream source is modified.
+International chess rules use `chesslib` 1.3.4 by Ben-Hur Carlos Vieira Langoni Junior.
+
+- Source: https://github.com/bhlangonijr/chesslib
+- License: Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+- The dependency includes its upstream license and notices. No upstream source is modified.
+
+## AndroidX / Jetpack & Wear Compose
+
+Uses Google AndroidX / Jetpack libraries (`androidx.wear.compose:compose-material3`, `compose-foundation`, `compose-material-core`, `androidx.activity:activity-compose`, `androidx.wear:wear-remote-interactions`, `androidx.profileinstaller:profileinstaller`).
+
+- Source: https://developer.android.com/jetpack/androidx
+- License: Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
 
 ## 2048
 
@@ -39,3 +56,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+## JUnit 4 (Unit Tests)
+
+Unit tests use `junit:junit:4.13.2`.
+
+- Source: https://junit.org/junit4/
+- License: Eclipse Public License 1.0 (EPL-1.0), https://www.eclipse.org/legal/epl-v10.html

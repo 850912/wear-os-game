@@ -9,11 +9,13 @@ import android.view.HapticFeedbackConstants;
 
 /**
  * Native Wear port of the visual language and motion timing from Gabriele Cirulli's MIT-licensed
- * 2048 web game. The engine remains native so the watch does not pay the cost of a WebView.
+ * 2048 web game, extended with 3x3 / 4x4 / 5x5 / 6x6 boards and per-size best scores.
  */
 public final class Game2048View extends BaseGameView {
     private static final int MODE = GameModes.GAME_2048;
     private static final String BEST_KEY = "2048_best_score";
+    private static final String GRID_SIZE_KEY = "2048_grid_size";
+    private static final int[] SIZES = { 4, 5, 6, 3 };
 
     // Canonical 2048 palette from the upstream stylesheet.
     private static final int PAGE_BG = 0xfffaf8ef;      // #faf8ef
@@ -45,61 +47,94 @@ public final class Game2048View extends BaseGameView {
     @Override protected int chromeTextColor() { return LIGHT_TEXT; }
     @Override protected int chromeDangerColor() { return Color.rgb(165, 88, 72); }
 
+    @Override protected String primaryActionLabel() {
+        int n = engine.getSize();
+        return "棋盘 " + n + "×" + n + " ▸";
+    }
+
+    @Override protected void onPrimaryAction() {
+        int current = engine.getSize();
+        int next = SIZES[0];
+        for (int i = 0; i < SIZES.length; i++) {
+            if (SIZES[i] == current) {
+                next = SIZES[(i + 1) % SIZES.length];
+                break;
+            }
+        }
+        prefs.edit().putInt(GRID_SIZE_KEY, next).commit();
+        engine.setSize(next);
+        over = false;
+        moveFrame = null;
+        best = Math.max(prefs.getInt(bestKey(next), 0), engine.getScore());
+        clearSavedGameIfMine();
+        haptic(HapticFeedbackConstants.CONFIRM);
+        sound(SoundManager.CLICK);
+        showScorePopup("已切换 " + next + "×" + next);
+        invalidate();
+    }
+
+    private static String bestKey(int size) {
+        return size == 4 ? BEST_KEY : BEST_KEY + "_" + size;
+    }
+
     private RectF board() {
         RectF area = gamePanel(roundScreen ? .13f : .10f);
         float side = Math.min(area.width(), area.height());
-        float top = area.bottom - side;
+        float top = area.centerY() - side / 2f;
         boardRect.set(getWidth() / 2f - side / 2f, top, getWidth() / 2f + side / 2f, top + side);
         return boardRect;
     }
 
     @Override protected void resetGame() {
-        engine.reset();
+        int savedSize = prefs.getInt(GRID_SIZE_KEY, Game2048Engine.SIZE);
+        engine.setSize(savedSize);
         over = false;
         moveFrame = null;
-        best = Math.max(prefs.getInt(BEST_KEY, 0), engine.getScore());
+        best = Math.max(prefs.getInt(bestKey(engine.getSize()), 0), engine.getScore());
     }
 
     @Override protected void drawGame(Canvas c) {
-        drawCanonicalHeading(c);
+        int n = engine.getSize();
+        drawCanonicalHeading(c, n);
         RectF b = board();
-        float gap = b.width() * .03f;
-        float cell = (b.width() - gap * 5f) / 4f;
+        float gapRatio = n >= 6 ? .017f : n == 5 ? .022f : n == 3 ? .036f : .030f;
+        float gap = b.width() * gapRatio;
+        float cell = (b.width() - gap * (n + 1)) / n;
         float left = b.left + gap, top = b.top + gap;
+        float tileRadius = n >= 6 ? dp(2f) : n == 5 ? dp(2.4f) : dp(3f);
 
         p.setStyle(Paint.Style.FILL);
         p.setColor(GRID_BG);
         c.drawRoundRect(b, dp(5), dp(5), p);
         p.setColor(GRID_CELL);
-        for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
+        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
             tileRect.set(left + x * (cell + gap), top + y * (cell + gap),
                     left + x * (cell + gap) + cell, top + y * (cell + gap) + cell);
-            c.drawRoundRect(tileRect, dp(3), dp(3), p);
+            c.drawRoundRect(tileRect, tileRadius, tileRadius, p);
         }
 
         long elapsed = now() - moveStartedAt;
-        boolean animate = animationsEnabled() && moveFrame != null;
+        boolean animate = animationsEnabled() && moveFrame != null && moveFrame.merged.length == n;
         if (animate && elapsed < SLIDE_MS) {
             float t = easeOutCubic(elapsed / (float)SLIDE_MS);
             for (Game2048Engine.TileMotion motion : moveFrame.motions) {
                 float gx = motion.fromX + (motion.toX - motion.fromX) * t;
                 float gy = motion.fromY + (motion.toY - motion.fromY) * t;
-                drawTile(c, left + gx * (cell + gap), top + gy * (cell + gap), cell, motion.value, 1f);
+                drawTile(c, left + gx * (cell + gap), top + gy * (cell + gap), cell, tileRadius, motion.value, 1f);
             }
             animateNext();
         } else {
             float popT = animate ? clamp((elapsed - SLIDE_MS) / (float)POP_MS, 0f, 1f) : 1f;
-            for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
+            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
                 int value = engine.valueAt(x, y);
                 if (value == 0) continue;
                 float scale = 1f;
                 if (animate && moveFrame.spawn != null && moveFrame.spawn.x == x && moveFrame.spawn.y == y) {
-                    scale = easeOutCubic(popT); // upstream tile-new "appear"
+                    scale = easeOutCubic(popT);
                 } else if (animate && moveFrame.merged[y][x]) {
-                    // Upstream tile-merged "pop": 0 -> 1.2 -> 1.
                     scale = popT < .5f ? 2.4f * popT : 1.2f - .2f * ((popT - .5f) / .5f);
                 }
-                drawTile(c, left + x * (cell + gap), top + y * (cell + gap), cell, value, scale);
+                drawTile(c, left + x * (cell + gap), top + y * (cell + gap), cell, tileRadius, value, scale);
             }
             if (animate && elapsed < SLIDE_MS + POP_MS) animateNext();
         }
@@ -115,11 +150,20 @@ public final class Game2048View extends BaseGameView {
         }
     }
 
-    private void drawCanonicalHeading(Canvas c) {
+    private void drawCanonicalHeading(Canvas c, int n) {
         float side = s();
-        text(c, "2048", getWidth() * .22f, side * .083f, side * .073f, TEXT_DARK, true, Paint.Align.CENTER);
-        drawScoreBox(c, getWidth() * .58f, side * .025f, getWidth() * .76f, side * .108f, "SCORE", engine.getScore());
-        drawScoreBox(c, getWidth() * .78f, side * .025f, getWidth() * .96f, side * .108f, "BEST", best);
+        float boxTop = roundScreen ? side * .044f : side * .025f;
+        float boxBot = roundScreen ? side * .118f : side * .108f;
+        String title = n == 4 ? "2048" : n + "×" + n;
+        if (roundScreen) {
+            text(c, title, getWidth() * .31f, side * .096f, side * .050f, TEXT_DARK, true, Paint.Align.CENTER);
+            drawScoreBox(c, getWidth() * .44f, boxTop, getWidth() * .60f, boxBot, "SCORE", engine.getScore());
+            drawScoreBox(c, getWidth() * .62f, boxTop, getWidth() * .78f, boxBot, "BEST", best);
+        } else {
+            text(c, title, getWidth() * .22f, side * .083f, side * .068f, TEXT_DARK, true, Paint.Align.CENTER);
+            drawScoreBox(c, getWidth() * .58f, boxTop, getWidth() * .76f, boxBot, "SCORE", engine.getScore());
+            drawScoreBox(c, getWidth() * .78f, boxTop, getWidth() * .96f, boxBot, "BEST", best);
+        }
     }
 
     private void drawScoreBox(Canvas c, float l, float t, float r, float b, String label, int value) {
@@ -131,14 +175,14 @@ public final class Game2048View extends BaseGameView {
                 s() * .026f, LIGHT_TEXT, true, Paint.Align.CENTER, tileRect.width() * .86f);
     }
 
-    private void drawTile(Canvas c, float l, float t, float cell, int value, float scale) {
+    private void drawTile(Canvas c, float l, float t, float cell, float radius, int value, float scale) {
         if (scale <= .01f) return;
         float cx = l + cell / 2f, cy = t + cell / 2f, half = cell * .5f * scale;
         tileRect.set(cx - half, cy - half, cx + half, cy + half);
         p.setColor(tileColor(value));
-        c.drawRoundRect(tileRect, dp(3), dp(3), p);
+        c.drawRoundRect(tileRect, radius, radius, p);
         int digits = String.valueOf(value).length();
-        float font = digits <= 2 ? cell * .43f : digits == 3 ? cell * .36f : digits == 4 ? cell * .29f : cell * .23f;
+        float font = digits <= 2 ? cell * .44f : digits == 3 ? cell * .36f : digits == 4 ? cell * .29f : cell * .23f;
         int textColor = value <= 4 ? TEXT_DARK : LIGHT_TEXT;
         textFit(c, String.valueOf(value), cx, cy + font * .34f, font * scale, textColor, true, Paint.Align.CENTER, cell * .86f * scale);
     }
@@ -169,17 +213,17 @@ public final class Game2048View extends BaseGameView {
         moveFrame = animationsEnabled() ? frame : null;
         moveStartedAt = now();
         best = Math.max(best, engine.getScore());
-        prefs.edit().putInt(BEST_KEY, best).apply();
+        prefs.edit().putInt(bestKey(engine.getSize()), best).apply();
         haptic(HapticFeedbackConstants.CLOCK_TICK);
         if (frame.scoreGain > 0) sound(SoundManager.SCORE);
         over = frame.gameOver;
-        if (over) finishRound(-1, "Game over!", "得分 " + engine.getScore(), engine.getScore());
+        if (over) finishRound(-1, "Game over!", engine.getSize() + "×" + engine.getSize() + " · 得分 " + engine.getScore(), engine.getScore());
         invalidate();
     }
 
     @Override protected void saveGame() {
         if (over) { clearSavedGameIfMine(); return; }
-        GameSaveManager.save(prefs, MODE, 2, false, engine.serialize());
+        GameSaveManager.save(prefs, MODE, 3, false, engine.serialize());
     }
 
     @Override protected boolean restoreGame() {
@@ -188,8 +232,9 @@ public final class Game2048View extends BaseGameView {
         over = false;
         moveFrame = null;
         if (!engine.restore(r.payload)) return false;
-        best = Math.max(prefs.getInt(BEST_KEY, 0), engine.getScore());
-        prefs.edit().putInt(BEST_KEY, best).apply();
+        prefs.edit().putInt(GRID_SIZE_KEY, engine.getSize()).apply();
+        best = Math.max(prefs.getInt(bestKey(engine.getSize()), 0), engine.getScore());
+        prefs.edit().putInt(bestKey(engine.getSize()), best).apply();
         return true;
     }
 }

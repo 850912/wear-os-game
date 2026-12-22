@@ -40,6 +40,9 @@ class BaselineProfileGenerator {
         clickTextWithScroll("设置")
         device.wait(Until.hasObject(By.textContains("动态配色")), 3_000)
         device.pressBack()
+        clickTextWithScroll("战绩记录")
+        device.wait(Until.hasObject(By.textContains("总览")), 3_000)
+        device.pressBack()
         device.pressBack()
         device.waitForIdle()
     }

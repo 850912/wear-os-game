@@ -6,17 +6,29 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.view.HapticFeedbackConstants;
+import java.util.ArrayDeque;
 
 public final class ReversiView extends BaseGameView {
     private static final int MODE = GameModes.REVERSI;
     private final ReversiEngine engine = new ReversiEngine();
+    private final ArrayDeque<String> undoStack = new ArrayDeque<>();
+    private final RectF boardRect = new RectF();
     private int pendingX = -1, pendingY = -1;
 
     public ReversiView(Context context) { super(context); }
     public static boolean supportsMode(int mode) { return mode == MODE; }
     @Override protected int gameMode() { return MODE; }
     private RectF board() { return gamePanel(roundScreen ? .12f : .09f); }
-    @Override protected void resetGame() { engine.reset(); clearPreview(); }
+    @Override protected void resetGame() { engine.reset(); undoStack.clear(); clearPreview(); }
+    @Override protected String primaryActionLabel() { return (engine.winner() == 0 && !undoStack.isEmpty()) ? "悔棋 (" + undoStack.size() + ")" : null; }
+    @Override protected void onPrimaryAction() {
+        if (engine.winner() != 0 || undoStack.isEmpty()) return;
+        String prev = undoStack.pop();
+        if (engine.restore(prev)) {
+            clearPreview();
+            haptic(HapticFeedbackConstants.CONFIRM); sound(SoundManager.CLICK); showScorePopup("已悔棋");
+        }
+    }
 
     @Override protected void drawGame(Canvas c) {
         if (engine.winner() == 0) playAiTurns();
@@ -27,7 +39,7 @@ public final class ReversiView extends BaseGameView {
         panel(c, b);
         float cell = Math.min(b.width(), b.height()) / 6f, size = cell * 6;
         float left = b.centerX() - size / 2f, top = b.centerY() - size / 2f;
-        p.setColor(Color.rgb(38, 131, 83)); c.drawRoundRect(new RectF(left, top, left + size, top + size), dp(10), dp(10), p);
+        p.setColor(Color.rgb(38, 131, 83)); boardRect.set(left, top, left + size, top + size); c.drawRoundRect(boardRect, dp(10), dp(10), p);
         p.setColor(Color.rgb(26, 91, 60)); p.setStrokeWidth(dp(1));
         for (int i = 1; i < 6; i++) { c.drawLine(left + i * cell, top, left + i * cell, top + size, p); c.drawLine(left, top + i * cell, left + size, top + i * cell, p); }
         for (int y = 0; y < 6; y++) for (int x = 0; x < 6; x++) {
@@ -37,7 +49,7 @@ public final class ReversiView extends BaseGameView {
                 if (richEffectsEnabled()) { p.setColor(v == 1 ? Color.rgb(76, 80, 84) : Color.WHITE); p.setAlpha(105); c.drawCircle(cx - cell * .09f, cy - cell * .10f, cell * .11f, p); p.setAlpha(255); }
             } else if (x == pendingX && y == pendingY) {
                 p.setColor(engine.turn() == 1 ? Color.argb(135, 25, 27, 30) : Color.argb(155, 245, 245, 240));
-                c.drawCircle(cx, cy, cell * .32f, p); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp(2)); p.setColor(PRIMARY); c.drawCircle(cx, cy, cell * .42f, p); p.setStyle(Paint.Style.FILL);
+                c.drawCircle(cx, cy, cell * .32f, p); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp(2)); p.setColor(themePrimary()); c.drawCircle(cx, cy, cell * .42f, p); p.setStyle(Paint.Style.FILL);
             } else if (engine.legal(x, y)) {
                 p.setColor(Color.argb(95, 190, 240, 205)); c.drawCircle(cx, cy, cell * .10f, p);
             }
@@ -54,7 +66,10 @@ public final class ReversiView extends BaseGameView {
             pendingX = gx; pendingY = gy; haptic(HapticFeedbackConstants.CLOCK_TICK); invalidate(); return;
         }
         clearPreview();
+        String beforeMove = engine.serialize();
         if (!engine.move(gx, gy)) return;
+        undoStack.push(beforeMove);
+        while (undoStack.size() > 40) undoStack.removeLast();
         haptic(HapticFeedbackConstants.CONFIRM);
         playAiTurns();
         check(); invalidate();

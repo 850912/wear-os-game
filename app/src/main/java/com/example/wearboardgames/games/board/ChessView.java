@@ -9,6 +9,7 @@ import android.view.HapticFeedbackConstants;
 import com.github.bhlangonijr.chesslib.Piece;
 import com.github.bhlangonijr.chesslib.Side;
 import com.github.bhlangonijr.chesslib.move.Move;
+import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.List;
 
@@ -19,15 +20,26 @@ public final class ChessView extends ZoomBoardView {
     private boolean over;
     private List<Move> promotions = Collections.emptyList();
     private final RectF[] promotionTargets = {new RectF(),new RectF(),new RectF(),new RectF()};
+    private final ArrayDeque<String> undoStack = new ArrayDeque<>();
 
     public ChessView(Context context) { super(context); }
     public static boolean supportsMode(int mode) { return mode==GameModes.CHESS; }
     @Override protected int gameMode() { return GameModes.CHESS; }
     @Override protected RectF board() { return gamePanel(roundScreen?.10f:.06f); }
     @Override protected void resetGame() {
-        cancelAi(); viewport.reset(); engine.reset(); over=false; clearSelection();
+        cancelAi(); viewport.reset(); engine.reset(); undoStack.clear(); over=false; clearSelection();
     }
     private void clearSelection() { sx=sy=tx=ty=-1; promotions=Collections.emptyList(); }
+    @Override protected String primaryActionLabel() { return (!over && !undoStack.isEmpty()) ? "悔棋 (" + undoStack.size() + ")" : null; }
+    @Override protected void onPrimaryAction() {
+        if (over || undoStack.isEmpty()) return;
+        cancelAi();
+        String prev = undoStack.pop();
+        if (engine.restore(prev)) {
+            clearSelection(); over = false;
+            haptic(HapticFeedbackConstants.CONFIRM); sound(SoundManager.CLICK); showScorePopup("已悔棋");
+        }
+    }
     @Override protected void drawGame(Canvas canvas) {
         startAi();
         drawHeader(canvas,"国际象棋",aiThinking?"黑方思考中":over?"本局结束":engine.check()?"将军":tx>=0?"再次点击目标确认":engine.whiteTurn()?"白方走":"黑方走");
@@ -64,8 +76,8 @@ public final class ChessView extends ZoomBoardView {
         promotionRect.set(b.centerX()-cell,b.centerY()-cell,b.centerX()+cell,b.centerY()+cell);
         for (int i=0;i<promotions.size();i++) {
             RectF r=promotionTargets[i]; float x=promotionRect.left+(i%2)*cell,y=promotionRect.top+(i/2)*cell;
-            r.set(x,y,x+cell,y+cell); p.setColor(SURFACE_HIGH); canvas.drawRoundRect(r,dp(6),dp(6),p);
-            text(canvas,promotions.get(i).getPromotion().getFanSymbol(),r.centerX(),r.centerY()+cell*.18f,cell*.55f,TEXT,false,Paint.Align.CENTER);
+            r.set(x,y,x+cell,y+cell); p.setColor(themeSurfaceHigh()); canvas.drawRoundRect(r,dp(6),dp(6),p);
+            text(canvas,promotions.get(i).getPromotion().getFanSymbol(),r.centerX(),r.centerY()+cell*.18f,cell*.55f,themeText(),false,Paint.Align.CENTER);
         }
     }
     @Override protected boolean onGamePan(float dx,float dy) { return !promotions.isEmpty() || super.onGamePan(dx,dy); }
@@ -89,7 +101,10 @@ public final class ChessView extends ZoomBoardView {
         commit(options.get(0));
     }
     private void commit(Move move) {
+        String beforeMove = engine.serialize();
         if(!engine.move(move))return;
+        undoStack.push(beforeMove);
+        while (undoStack.size() > 40) undoStack.removeLast();
         clearSelection(); haptic(HapticFeedbackConstants.CONFIRM); checkResult(); startAi(); invalidate();
     }
     private void checkResult() {
@@ -111,7 +126,7 @@ public final class ChessView extends ZoomBoardView {
         GameSaveManager.save(prefs,gameMode(),1,isSinglePlayer(),engine.serialize());
     }
     @Override protected boolean restoreGame() {
-        cancelAi();viewport.reset();clearSelection();over=false;
+        cancelAi();viewport.reset();undoStack.clear();clearSelection();over=false;
         GameSaveManager.SaveRecord record=GameSaveManager.load(prefs,gameMode());
         if(record==null||!engine.restore(record.payload))return false;
         checkResult();return true;

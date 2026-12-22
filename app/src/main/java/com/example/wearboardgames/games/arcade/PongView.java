@@ -19,6 +19,9 @@ public final class PongView extends BaseGameView {
     public PongView(Context context) { super(context); }
     public static boolean supportsMode(int mode) { return mode == MODE; }
     @Override protected int gameMode() { return MODE; }
+    @Override public boolean keepsScreenOn() { return true; }
+    @Override protected boolean supportsFocusAutoPause() { return running && !over; }
+    @Override protected void onGameResume() { lastTick = now(); }
     private RectF board() { return gamePanel(roundScreen ? .095f : .065f); }
 
     @Override protected void resetGame() {
@@ -40,15 +43,15 @@ public final class PongView extends BaseGameView {
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp(1)); p.setColor(Color.rgb(67,74,86));
         c.drawLine(b.left, b.centerY(), b.right, b.centerY(), p); p.setStyle(Paint.Style.FILL);
         float paddleW=b.width()*.30f, paddleH=Math.max(dp(6),s()*.018f), r=s()*.020f;
-        p.setColor(PRIMARY); drawRect.set(bottomX-paddleW/2,b.bottom-paddleH*2,bottomX+paddleW/2,b.bottom-paddleH); c.drawRoundRect(drawRect,paddleH,paddleH,p);
-        p.setColor(SECONDARY); drawRect.set(topX-paddleW/2,b.top+paddleH,topX+paddleW/2,b.top+paddleH*2); c.drawRoundRect(drawRect,paddleH,paddleH,p);
-        p.setColor(TEXT); c.drawCircle(ballX,ballY,r,p);
-        if (!running && !over) text(c,"轻点或拖动开始",b.centerX(),b.centerY()+s()*.010f,s()*.027f,MUTED,false,Paint.Align.CENTER);
-        if (running) animateNext();
+        p.setColor(themePrimary()); drawRect.set(bottomX-paddleW/2,b.bottom-paddleH*2,bottomX+paddleW/2,b.bottom-paddleH); c.drawRoundRect(drawRect,paddleH,paddleH,p);
+        p.setColor(themeSecondary()); drawRect.set(topX-paddleW/2,b.top+paddleH,topX+paddleW/2,b.top+paddleH*2); c.drawRoundRect(drawRect,paddleH,paddleH,p);
+        p.setColor(themeText()); c.drawCircle(ballX,ballY,r,p);
+        if (!running && !over) text(c,"轻点、拖动或旋表冠开始",b.centerX(),b.centerY()+s()*.010f,s()*.025f,themeMuted(),false,Paint.Align.CENTER);
+        if (running && !isFocusPaused()) animateNext();
     }
 
     private void update(RectF b) {
-        if (!running || over || !initialized || startCountdownActive()) return;
+        if (!running || over || !initialized || isFocusPaused() || startCountdownActive()) return;
         long t=now(); float dt=Math.min(.032f,(t-lastTick)/1000f); lastTick=t;
         float paddleW=b.width()*.30f, paddleH=Math.max(dp(6),s()*.018f), r=s()*.020f;
         if (isSinglePlayer()) topX += (ballX-topX)*Math.min(1f,dt*4.8f);
@@ -79,4 +82,12 @@ public final class PongView extends BaseGameView {
         invalidate();
     }
     @Override protected void onGameTouchDown(float x,float y){control(x,y);} @Override protected void onGameTouchMove(float x,float y){control(x,y);} @Override protected void onGameTap(float x,float y){control(x,y);}
+    @Override protected boolean onGameRotary(float delta) {
+        if (over) return false;
+        RectF b = board(); if (!initialized) init(b, true);
+        float paddleW = b.width() * .30f;
+        bottomX = clamp(bottomX + delta * b.width() * .16f, b.left + paddleW / 2, b.right - paddleW / 2);
+        if (!running) { running = true; lastTick = now(); beginStartCountdown(); }
+        return true;
+    }
 }

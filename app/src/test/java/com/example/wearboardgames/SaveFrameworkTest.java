@@ -30,6 +30,40 @@ public class SaveFrameworkTest {
         assertFalse(p.getBoolean("has_save", true));
     }
 
+    @Test public void multiSlotSavesKeepIndependentGamesAndPromoteNextOnClear() {
+        FakePrefs p = new FakePrefs();
+        GameSaveManager.save(p, GameModes.GOMOKU, 1, true, "gomoku-data");
+        GameSaveManager.save(p, GameModes.CHESS, 1, false, "chess-data");
+
+        assertTrue(GameSaveManager.hasSave(p, GameModes.GOMOKU));
+        assertTrue(GameSaveManager.hasSave(p, GameModes.CHESS));
+        assertEquals(2, GameSaveManager.savedGameIds(p).size());
+        assertEquals(Integer.valueOf(GameModes.CHESS), GameSaveManager.savedGameIds(p).get(0));
+        assertEquals(Integer.valueOf(GameModes.GOMOKU), GameSaveManager.savedGameIds(p).get(1));
+
+        GameSaveManager.SaveRecord gomoku = GameSaveManager.load(p, GameModes.GOMOKU);
+        GameSaveManager.SaveRecord chess = GameSaveManager.load(p, GameModes.CHESS);
+        assertNotNull(gomoku);
+        assertNotNull(chess);
+        assertEquals("gomoku-data", gomoku.payload);
+        assertTrue(gomoku.ai);
+        assertEquals("chess-data", chess.payload);
+        assertFalse(chess.ai);
+
+        // Clearing the newest save should promote the next active slot into legacy keys.
+        GameSaveManager.clearIfGame(p, GameModes.CHESS);
+        assertFalse(GameSaveManager.hasSave(p, GameModes.CHESS));
+        assertTrue(GameSaveManager.hasSave(p, GameModes.GOMOKU));
+        assertTrue(p.getBoolean("has_save", false));
+        assertEquals(GameModes.GOMOKU, p.getInt("last_mode", -1));
+        assertEquals("gomoku-data", p.getString("save_data", ""));
+
+        GameSaveManager.clearIfGame(p, GameModes.GOMOKU);
+        assertFalse(GameSaveManager.hasSave(p, GameModes.GOMOKU));
+        assertFalse(p.getBoolean("has_save", true));
+        assertTrue(GameSaveManager.savedGameIds(p).isEmpty());
+    }
+
     @Test public void v74BoardPayloadsMigrateIntoV8EngineFormats() {
         FakePrefs p = legacyPrefs(GameModes.GOMOKU);
         p.edit().putInt("save_turn", 2).apply();
@@ -84,6 +118,31 @@ public class SaveFrameworkTest {
         assertTrue(LegacySaveMigrator.isLegacy(p));
         LegacySaveMigrator.markMigrated(p);
         assertFalse(LegacySaveMigrator.isLegacy(p));
+    }
+
+
+    @Test public void manualSlotsStayIndependentFromAutoSaveAndSupportRunWithSlot() {
+        FakePrefs p = new FakePrefs();
+        GameSaveManager.save(p, GameModes.GAME_2048, 3, false, "auto-state");
+        GameSaveManager.runWithSlot(GameSaveManager.SLOT_MANUAL_1, () ->
+                GameSaveManager.save(p, GameModes.GAME_2048, 3, false, "manual-1-state"));
+        GameSaveManager.runWithSlot(GameSaveManager.SLOT_MANUAL_2, () ->
+                GameSaveManager.save(p, GameModes.GAME_2048, 3, true, "manual-2-state"));
+
+        assertTrue(GameSaveManager.hasSlot(p, GameModes.GAME_2048, GameSaveManager.SLOT_AUTO));
+        assertTrue(GameSaveManager.hasSlot(p, GameModes.GAME_2048, GameSaveManager.SLOT_MANUAL_1));
+        assertTrue(GameSaveManager.hasSlot(p, GameModes.GAME_2048, GameSaveManager.SLOT_MANUAL_2));
+
+        assertEquals("auto-state", GameSaveManager.load(p, GameModes.GAME_2048).payload);
+        assertEquals("manual-1-state", GameSaveManager.loadFromSlot(p, GameModes.GAME_2048, GameSaveManager.SLOT_MANUAL_1).payload);
+        assertEquals("manual-2-state", GameSaveManager.loadFromSlot(p, GameModes.GAME_2048, GameSaveManager.SLOT_MANUAL_2).payload);
+        assertTrue(GameSaveManager.loadFromSlot(p, GameModes.GAME_2048, GameSaveManager.SLOT_MANUAL_2).ai);
+
+        // Clearing auto-save must NOT delete manual slots 1 & 2.
+        GameSaveManager.clearIfGame(p, GameModes.GAME_2048);
+        assertFalse(GameSaveManager.hasSlot(p, GameModes.GAME_2048, GameSaveManager.SLOT_AUTO));
+        assertTrue(GameSaveManager.hasSlot(p, GameModes.GAME_2048, GameSaveManager.SLOT_MANUAL_1));
+        assertTrue(GameSaveManager.hasSlot(p, GameModes.GAME_2048, GameSaveManager.SLOT_MANUAL_2));
     }
 
     private static FakePrefs legacyPrefs(int mode) {

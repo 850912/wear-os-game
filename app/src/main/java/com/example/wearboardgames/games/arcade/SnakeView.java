@@ -28,6 +28,9 @@ public final class SnakeView extends BaseGameView {
     public SnakeView(Context context) { super(context); }
     public static boolean supportsMode(int mode) { return mode == MODE; }
     @Override protected int gameMode() { return MODE; }
+    @Override public boolean keepsScreenOn() { return true; }
+    @Override protected boolean supportsFocusAutoPause() { return running && !over; }
+    @Override protected void onGameResume() { nextTick = now() + 240L; moveAnimStart = 0; }
 
     @Override protected void resetGame() {
         snake.clear();
@@ -56,14 +59,15 @@ public final class SnakeView extends BaseGameView {
             if(eatScale<1f){float dx=segmentRect.width()*(1f-eatScale)/2f,dy=segmentRect.height()*(1f-eatScale)/2f;segmentRect.inset(dx,dy);}
             c.drawRoundRect(segmentRect,cell*.21f,cell*.21f,p);i++;}
         if(deathAnimStart>0){float dt=clamp((now()-deathAnimStart)/520f,0f,1f);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(3)*(1f-dt));p.setColor(Color.argb((int)(220*(1f-dt)),255,118,127));c.drawCircle(left+(deathX+.5f)*cell,top+(deathY+.5f)*cell,cell*(.25f+1.6f*dt),p);p.setStyle(Paint.Style.FILL);if(dt<1f)animateNext();else deathAnimStart=0;}
-        if(running&&!over){if(moveT<1f)animateNext();else invalidateSoon(Math.max(16,nextTick-now()));}
+        if(running&&!over&&!isFocusPaused()){if(moveT<1f)animateNext();else invalidateSoon(Math.max(16,nextTick-now()));}
     }
 
-    private void update(){if(!running||over||startCountdownActive())return;long t=now();if(t<nextTick)return;direction=queuedDirection;advance();nextTick=t+Math.max(105,225-score*7L);}
+    private void update(){if(!running||over||isFocusPaused()||startCountdownActive())return;long t=now();if(t<nextTick)return;direction=queuedDirection;advance();nextTick=t+Math.max(105,225-score*7L);}
     private void advance(){Cell head=snake.peekFirst();if(head==null)return;previousCount=0;for(Cell q:snake){previousX[previousCount]=q.x;previousY[previousCount]=q.y;previousCount++;}moveAnimStart=now();moveAnimDuration=(long)(Math.max(105,225-score*7L)*.78f);int nx=head.x,ny=head.y;if(direction==0)ny--;else if(direction==1)nx++;else if(direction==2)ny++;else nx--;boolean growing=nx==foodX&&ny==foodY;if(nx<0||nx>=N||ny<0||ny>=N||contains(nx,ny,!growing)){over=true;running=false;won=false;deathX=head.x;deathY=head.y;deathAnimStart=now();GameStats.recordMaxMetric(prefs,gameMode(),"length",snake.size());finishRound(-1,"撞到了","本局 "+score+" 分",score);return;}snake.addFirst(new Cell(nx,ny));if(growing){score++;eatAnimStart=now();showScorePopup("+1");GameStats.recordMaxMetric(prefs,gameMode(),"length",snake.size()+1);haptic(HapticFeedbackConstants.CLOCK_TICK);if(score>=12){over=true;running=false;won=true;finishRound(1,"贪吃蛇通关！","吃到 12 个食物",score);}else placeFood();}else snake.removeLast();}
     private boolean contains(int x,int y,boolean ignoreTail){int i=0,size=snake.size();for(Cell q:snake){if(ignoreTail&&i==size-1)break;if(q.x==x&&q.y==y)return true;i++;}return false;}
     private void placeFood(){Set<Integer> used=new HashSet<>();for(Cell q:snake)used.add(q.y*N+q.x);if(used.size()>=N*N){over=true;won=true;finishRound(1,"占满棋盘！","完美通关",score);return;}int v;do{v=(int)(Math.random()*N*N);}while(used.contains(v));foodX=v%N;foodY=v/N;}
     private void setDirection(int dir){if(((direction+2)&3)==dir&&snake.size()>1)return;queuedDirection=dir;if(!running&&!over){running=true;nextTick=now()+2780;beginStartCountdown();}haptic(HapticFeedbackConstants.CLOCK_TICK);invalidate();}
     @Override protected void onGameSwipe(float dx,float dy){int dir=Math.abs(dx)>Math.abs(dy)?(dx>0?1:3):(dy>0?2:0);setDirection(dir);}
+    @Override protected boolean onGameRotary(float delta){if(over)return false;setDirection((direction+(delta>0f?1:3))&3);return true;}
     private static final class Cell{final int x,y;Cell(int x,int y){this.x=x;this.y=y;}}
 }

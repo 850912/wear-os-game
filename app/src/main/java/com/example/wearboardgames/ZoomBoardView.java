@@ -31,6 +31,11 @@ public abstract class ZoomBoardView extends BaseGameView {
     @Override protected void onGamePinchZoom(float factor) {
         RectF b = board(); viewport.scale(factor, b.width(), b.height());
     }
+    @Override protected boolean onGameRotary(float delta) {
+        float factor = delta > 0f ? 1.12f : 0.89f;
+        onGamePinchZoom(factor);
+        return true;
+    }
     @Override protected boolean onGamePan(float dx, float dy) {
         RectF b = board();
         boolean consumed = viewport.pan(dx, dy, b.width(), b.height());

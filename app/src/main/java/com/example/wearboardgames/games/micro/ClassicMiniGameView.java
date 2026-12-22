@@ -49,6 +49,10 @@ public final class ClassicMiniGameView extends BaseGameView {
 
     @Override protected boolean supportsGameMode(int candidate) { return supportsMode(candidate); }
     @Override protected int gameMode() { return activeGameMode(); }
+    @Override public boolean keepsScreenOn() {
+        int m = activeGameMode();
+        return m == GameModes.WHACK_MOLE || m == GameModes.QUICK_DRAW;
+    }
     @Override protected boolean lowerMetricIsBetter() {
         int m = activeGameMode();
         return m == GameModes.SLIDE_PUZZLE || m == GameModes.LIGHTS_OUT ||
@@ -104,40 +108,40 @@ public final class ClassicMiniGameView extends BaseGameView {
     private void drawTicTacToe(Canvas c){
         drawHeader(c,"井字棋",isSinglePlayer()?"你是 X · 对战手表":"双人同屏");
         RectF r=squareArea(.78f); panel(c,r); float cell=r.width()/3f;
-        p.setStrokeWidth(dp(2));p.setColor(MUTED);p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(dp(2));p.setColor(themeMuted());p.setStyle(Paint.Style.STROKE);
         for(int i=1;i<3;i++){c.drawLine(r.left+i*cell,r.top,r.left+i*cell,r.bottom,p);c.drawLine(r.left,r.top+i*cell,r.right,r.top+i*cell,p);}p.setStyle(Paint.Style.FILL);
-        for(int i=0;i<9;i++) if(a[i]!=0) text(c,a[i]==1?"×":"○",r.left+(i%3+.5f)*cell,r.top+(i/3+.65f)*cell,cell*.55f,a[i]==1?PRIMARY:SECONDARY,true,Paint.Align.CENTER);
+        for(int i=0;i<9;i++) if(a[i]!=0) text(c,a[i]==1?"×":"○",r.left+(i%3+.5f)*cell,r.top+(i/3+.65f)*cell,cell*.55f,a[i]==1?themePrimary():themeSecondary(),true,Paint.Align.CENTER);
     }
 
     private void drawGridNumbers(Canvas c,int n,String title,String sub,boolean blankZero){
         drawHeader(c,title,sub);RectF r=squareArea(.78f);float gap=dp(4),cell=(r.width()-gap*(n-1))/n;
-        for(int i=0;i<n*n;i++){int v=a[i];float x=r.left+(i%n)*(cell+gap),y=r.top+(i/n)*(cell+gap);scratchRect.set(x,y,x+cell,y+cell);RectF q=scratchRect;p.setColor(v==0&&blankZero?BG:SURFACE_HIGH);c.drawRoundRect(q,dp(9),dp(9),p);if(!(v==0&&blankZero))text(c,String.valueOf(v),q.centerX(),q.centerY()+cell*.13f,cell*.34f,TEXT,true,Paint.Align.CENTER);}
+        for(int i=0;i<n*n;i++){int v=a[i];float x=r.left+(i%n)*(cell+gap),y=r.top+(i/n)*(cell+gap);scratchRect.set(x,y,x+cell,y+cell);RectF q=scratchRect;p.setColor(v==0&&blankZero?themeBg():themeSurfaceHigh());c.drawRoundRect(q,dp(9),dp(9),p);if(!(v==0&&blankZero))text(c,String.valueOf(v),q.centerX(),q.centerY()+cell*.13f,cell*.34f,themeText(),true,Paint.Align.CENTER);}
     }
 
     private void drawLights(Canvas c){
         drawHeader(c,"熄灯解谜","步数 "+moves+" · 全部熄灭即完成");RectF r=squareArea(.76f);float gap=dp(5),cell=(r.width()-gap*3)/4f;
-        for(int i=0;i<16;i++){float x=r.left+(i%4)*(cell+gap),y=r.top+(i/4)*(cell+gap);p.setColor(a[i]==1?Color.rgb(255,211,84):SURFACE_HIGH);scratchRect.set(x,y,x+cell,y+cell);c.drawRoundRect(scratchRect,dp(10),dp(10),p);}
+        for(int i=0;i<16;i++){float x=r.left+(i%4)*(cell+gap),y=r.top+(i/4)*(cell+gap);p.setColor(a[i]==1?Color.rgb(255,211,84):themeSurfaceHigh());scratchRect.set(x,y,x+cell,y+cell);c.drawRoundRect(scratchRect,dp(10),dp(10),p);}
     }
 
     private void drawMemory(Canvas c){
         drawHeader(c,"记忆配对","配对 "+score+" / 8 · 翻牌 "+moves);RectF r=squareArea(.78f);float gap=dp(4),cell=(r.width()-gap*3)/4f;
-        for(int i=0;i<16;i++){float x=r.left+(i%4)*(cell+gap),y=r.top+(i/4)*(cell+gap);scratchRect.set(x,y,x+cell,y+cell);RectF q=scratchRect;boolean show=b[i]==1||i==selected||i==second;p.setColor(show?SURFACE_HIGH:Color.rgb(52,65,82));c.drawRoundRect(q,dp(8),dp(8),p);if(show)text(c,String.valueOf(a[i]),q.centerX(),q.centerY()+cell*.12f,cell*.34f,b[i]==1?GOOD:PRIMARY,true,Paint.Align.CENTER);}
+        for(int i=0;i<16;i++){float x=r.left+(i%4)*(cell+gap),y=r.top+(i/4)*(cell+gap);scratchRect.set(x,y,x+cell,y+cell);RectF q=scratchRect;boolean show=b[i]==1||i==selected||i==second;p.setColor(show?themeSurfaceHigh():themeSurface());c.drawRoundRect(q,dp(8),dp(8),p);if(show)text(c,String.valueOf(a[i]),q.centerX(),q.centerY()+cell*.12f,cell*.34f,b[i]==1?GOOD:themePrimary(),true,Paint.Align.CENTER);}
     }
 
     private void drawNim(Canvas c){
-        drawHeader(c,"Nim 取石","剩余 "+target+" · 每次取 1–3 个");RectF r=area();panel(c,r);for(int i=0;i<target;i++){float x=r.left+r.width()*(.12f+(i%5)*.19f),y=r.top+r.height()*(.18f+(i/5)*.25f);p.setColor(PRIMARY);c.drawCircle(x,y,s()*.026f,p);}for(int i=0;i<3;i++){RectF q=buttonCell(r,i,3);p.setColor(SURFACE_HIGH);c.drawRoundRect(q,dp(12),dp(12),p);text(c,"取 "+(i+1),q.centerX(),q.centerY()+s()*.012f,s()*.03f,TEXT,true,Paint.Align.CENTER);}
+        drawHeader(c,"Nim 取石","剩余 "+target+" · 每次取 1–3 个");RectF r=area();panel(c,r);for(int i=0;i<target;i++){float x=r.left+r.width()*(.12f+(i%5)*.19f),y=r.top+r.height()*(.18f+(i/5)*.25f);p.setColor(themePrimary());c.drawCircle(x,y,s()*.026f,p);}for(int i=0;i<3;i++){RectF q=buttonCell(r,i,3);p.setColor(themeSurfaceHigh());c.drawRoundRect(q,dp(12),dp(12),p);text(c,"取 "+(i+1),q.centerX(),q.centerY()+s()*.012f,s()*.03f,themeText(),true,Paint.Align.CENTER);}
     }
 
     private void drawWhack(Canvas c){
-        long left=Math.max(0,deadline-now());if(left>0&&now()-phaseAt>700){target=random.nextInt(9);phaseAt=now();}drawHeader(c,"打地鼠",String.format(Locale.US,"%.1fs · %d 分",left/1000f,score));RectF r=squareArea(.76f);float gap=dp(5),cell=(r.width()-gap*2)/3f;for(int i=0;i<9;i++){float x=r.left+(i%3)*(cell+gap),y=r.top+(i/3)*(cell+gap);p.setColor(i==target?GOOD:SURFACE_HIGH);c.drawCircle(x+cell/2,y+cell/2,cell*.36f,p);if(i==target)text(c,"●",x+cell/2,y+cell*.62f,cell*.36f,BG,true,Paint.Align.CENTER);}if(left<=0){finishRound(1,"时间到",score+" 分",score);return;}invalidateSoon(Math.max(1, Math.min(100, Math.min(deadline-now(),phaseAt+701-now()))));
+        long left=Math.max(0,deadline-now());if(left>0&&now()-phaseAt>700){target=random.nextInt(9);phaseAt=now();}drawHeader(c,"打地鼠",String.format(Locale.US,"%.1fs · %d 分",left/1000f,score));RectF r=squareArea(.76f);float gap=dp(5),cell=(r.width()-gap*2)/3f;for(int i=0;i<9;i++){float x=r.left+(i%3)*(cell+gap),y=r.top+(i/3)*(cell+gap);p.setColor(i==target?GOOD:themeSurfaceHigh());c.drawCircle(x+cell/2,y+cell/2,cell*.36f,p);if(i==target)text(c,"●",x+cell/2,y+cell*.62f,cell*.36f,themeBg(),true,Paint.Align.CENTER);}if(left<=0){finishRound(1,"时间到",score+" 分",score);return;}invalidateSoon(Math.max(1, Math.min(100, Math.min(deadline-now(),phaseAt+701-now()))));
     }
 
     private void drawBlackjack(Canvas c){
-        int ps=handValue(a,target), ds=handValue(b,target2);drawHeader(c,"21 点","你 "+ps+" · 庄家 "+(pausedPhase?ds:"?"));RectF r=area();panel(c,r);text(c,"你的手牌",r.centerX(),r.top+r.height()*.20f,s()*.028f,MUTED,false,Paint.Align.CENTER);drawCards(c,a,target,r.centerX(),r.top+r.height()*.36f);if(!pausedPhase){scratchRect.set(r.left+dp(8),r.bottom-r.height()*.25f,r.centerX()-dp(4),r.bottom-dp(8));RectF l=scratchRect;scratchRect2.set(r.centerX()+dp(4),l.top,r.right-dp(8),l.bottom);RectF rr=scratchRect2;p.setColor(SURFACE_HIGH);c.drawRoundRect(l,dp(12),dp(12),p);c.drawRoundRect(rr,dp(12),dp(12),p);text(c,"要牌",l.centerX(),l.centerY()+s()*.012f,s()*.03f,TEXT,true,Paint.Align.CENTER);text(c,"停牌",rr.centerX(),rr.centerY()+s()*.012f,s()*.03f,TEXT,true,Paint.Align.CENTER);}
+        int ps=handValue(a,target), ds=handValue(b,target2);drawHeader(c,"21 点","你 "+ps+" · 庄家 "+(pausedPhase?ds:"?"));RectF r=area();panel(c,r);text(c,"你的手牌",r.centerX(),r.top+r.height()*.20f,s()*.028f,themeMuted(),false,Paint.Align.CENTER);drawCards(c,a,target,r.centerX(),r.top+r.height()*.36f);if(!pausedPhase){scratchRect.set(r.left+dp(8),r.bottom-r.height()*.25f,r.centerX()-dp(4),r.bottom-dp(8));RectF l=scratchRect;scratchRect2.set(r.centerX()+dp(4),l.top,r.right-dp(8),l.bottom);RectF rr=scratchRect2;p.setColor(themeSurfaceHigh());c.drawRoundRect(l,dp(12),dp(12),p);c.drawRoundRect(rr,dp(12),dp(12),p);text(c,"要牌",l.centerX(),l.centerY()+s()*.012f,s()*.03f,themeText(),true,Paint.Align.CENTER);text(c,"停牌",rr.centerX(),rr.centerY()+s()*.012f,s()*.03f,themeText(),true,Paint.Align.CENTER);}
     }
 
     private void drawQuickDraw(Canvas c){
-        if(waiting&&now()>=deadline){waiting=false;ready=true;phaseAt=now();haptic(HapticFeedbackConstants.CLOCK_TICK);}drawHeader(c,"极速反应",ready?"现在点！":"等屏幕变绿");RectF r=area();p.setColor(ready?GOOD:SURFACE_HIGH);c.drawRoundRect(r,dp(20),dp(20),p);text(c,ready?"GO":"WAIT",r.centerX(),r.centerY()+s()*.025f,s()*.075f,ready?BG:MUTED,true,Paint.Align.CENTER);if(waiting)invalidateSoon(Math.max(1,deadline-now()));
+        if(waiting&&now()>=deadline){waiting=false;ready=true;phaseAt=now();haptic(HapticFeedbackConstants.CLOCK_TICK);}drawHeader(c,"极速反应",ready?"现在点！":"等屏幕变绿");RectF r=area();p.setColor(ready?GOOD:themeSurfaceHigh());c.drawRoundRect(r,dp(20),dp(20),p);text(c,ready?"GO":"WAIT",r.centerX(),r.centerY()+s()*.025f,s()*.075f,ready?themeBg():themeMuted(),true,Paint.Align.CENTER);if(waiting)invalidateSoon(Math.max(1,deadline-now()));
     }
 
     private RectF squareArea(float fraction){RectF g=area();float side=Math.min(g.width(),g.height())*fraction;squareRect.set(g.centerX()-side/2,g.centerY()-side/2,g.centerX()+side/2,g.centerY()+side/2);return squareRect;}
@@ -175,7 +179,7 @@ public final class ClassicMiniGameView extends BaseGameView {
 
     private int drawCard(){int v=1+random.nextInt(13);return Math.min(v,10);}
     private int handValue(int[] hand,int count){int sum=0,aces=0;for(int i=0;i<count;i++){sum+=hand[i]==1?11:hand[i];if(hand[i]==1)aces++;}while(sum>21&&aces-->0)sum-=10;return sum;}
-    private void drawCards(Canvas c,int[] hand,int count,float cx,float y){float gap=s()*.07f;float start=cx-(count-1)*gap/2;for(int i=0;i<count;i++){scratchRect.set(start+i*gap-s()*.028f,y-s()*.045f,start+i*gap+s()*.028f,y+s()*.045f);RectF q=scratchRect;p.setColor(Color.rgb(235,238,242));c.drawRoundRect(q,dp(5),dp(5),p);text(c,cardName(hand[i]),q.centerX(),q.centerY()+s()*.012f,s()*.026f,BG,true,Paint.Align.CENTER);}}
+    private void drawCards(Canvas c,int[] hand,int count,float cx,float y){float gap=s()*.07f;float start=cx-(count-1)*gap/2;for(int i=0;i<count;i++){scratchRect.set(start+i*gap-s()*.028f,y-s()*.045f,start+i*gap+s()*.028f,y+s()*.045f);RectF q=scratchRect;p.setColor(Color.rgb(235,238,242));c.drawRoundRect(q,dp(5),dp(5),p);text(c,cardName(hand[i]),q.centerX(),q.centerY()+s()*.012f,s()*.026f,themeBg(),true,Paint.Align.CENTER);}}
     private String cardName(int v){return v==1?"A":v==11?"J":v==12?"Q":v==13?"K":String.valueOf(v);}
     private void tapBlackjack(float x,float y){if(pausedPhase)return;RectF r=area();boolean hit=x<r.centerX();if(hit){if(target<a.length)a[target++]=drawCard();int ps=handValue(a,target);if(ps>21){pausedPhase=true;finishRound(-1,"爆牌",ps+" 点",ps);}}else{while(handValue(b,target2)<17&&target2<b.length)b[target2++]=drawCard();pausedPhase=true;int ps=handValue(a,target),ds=handValue(b,target2);int kind=ds>21||ps>ds?1:ps<ds?-1:0;finishRound(kind,kind>0?"你赢了":kind<0?"庄家赢了":"平局",ps+" : "+ds,ps);}}
 
