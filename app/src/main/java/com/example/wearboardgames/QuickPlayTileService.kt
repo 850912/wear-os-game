@@ -18,7 +18,7 @@ import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 
 /**
- * Lightweight Wear OS Quick-Play Tile ("腕上小游戏").
+ * Lightweight Wear OS Quick-Play Tile ("云腕游戏").
  * Lets players swipe right from the watch face to immediately resume their latest saved game,
  * jump into today's Daily Challenge, or shuffle into a random offline game.
  */
@@ -67,7 +67,7 @@ class QuickPlayTileService : TileService() {
                     .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
                     .addContent(
                         LayoutElementBuilders.Text.Builder()
-                            .setText("腕上小游戏")
+                            .setText("云腕游戏")
                             .setFontStyle(
                                 LayoutElementBuilders.FontStyle.Builder()
                                     .setSize(sp(15f))

@@ -1,4 +1,4 @@
-# 腕上小游戏 Wear OS · v9.0.0
+# 云腕游戏 Wear OS · v9.0.2
 
 面向 Wear OS 圆屏与小屏手表打造的纯离线游戏合集，现收录 **47 款游戏**，零广告、零联网依赖。导航基于 Wear Compose Material 3 Expressive，游戏渲染采用零帧内对象分配的原生 Canvas，并适配物理表冠、多槽存档与 Wear OS 快捷磁贴。
 

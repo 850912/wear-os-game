@@ -292,7 +292,7 @@ private fun WearGamesApp(
                 HubPage.HOME -> {
                     val isSupporter = remember(prefsRevision) { prefs.getBoolean("supporter_badge_v1", false) }
                     HubListScreen(
-                        title = "腕上小游戏",
+                        title = "云腕游戏",
                         subtitle = if (isSupporter) {
                             "★ 感谢赞助支持 · ${games.size} 款离线游戏"
                         } else {
@@ -1309,7 +1309,7 @@ private fun WearGamesApp(
                         item(key = "support-note") {
                             InfoCard(
                                 "来自黑白君的感谢",
-                                "腕上小游戏已更新至 ${games.size} 款玩法，全部永久免费、无广告。个人利用业余时间持续维护与适配小米/OPPO/华为/Wear OS 手表，你的每一份赞助都将直接用于设备测试与新玩法开发。",
+                                "云腕游戏已更新至 ${games.size} 款玩法，全部永久免费、无广告。个人利用业余时间持续维护与适配小米/OPPO/华为/Wear OS 手表，你的每一份赞助都将直接用于设备测试与新玩法开发。",
                                 spec,
                             )
                         }
@@ -1333,7 +1333,7 @@ private fun WearGamesApp(
 
                 HubPage.ABOUT -> HubListScreen(
                     title = "关于",
-                    subtitle = "腕上小游戏 · v$versionName",
+                    subtitle = "云腕游戏 · v$versionName",
                     edgeLabel = "返回",
                     onEdgeClick = ::navigateBack,
                 ) { spec ->
